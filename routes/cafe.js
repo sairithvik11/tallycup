@@ -1,7 +1,9 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
+import mongoose from 'mongoose';
 import QRCode from 'qrcode';
 import Card from '../models/Card.js';
+import Staff from '../models/Staff.js';
 import Visit from '../models/Visit.js';
 import { requireOwner } from '../middleware/auth.js';
 import {
@@ -109,6 +111,87 @@ router.get('/staff-activity', async (req, res, next) => {
     ]);
 
     return res.json({ staff: rows });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// GET /api/cafe/staff — List staff login accounts for this cafe
+router.get('/staff', async (req, res, next) => {
+  try {
+    const members = await Staff.find({ cafeId: req.cafe._id })
+      .sort({ createdAt: -1 })
+      .lean();
+    const baseUrl = getBaseUrl(req);
+    return res.json({
+      staffLoginUrl: `${baseUrl}/staff-login/${req.cafe.slug}`,
+      staff: members.map((m) => ({
+        id: String(m._id),
+        name: m.name,
+        username: m.username,
+        active: m.active,
+        createdAt: m.createdAt,
+      })),
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// POST /api/cafe/staff — Owner creates a staff login account
+router.post('/staff', async (req, res, next) => {
+  try {
+    const name = cleanText(req.body?.name);
+    const username = cleanText(req.body?.username).toLowerCase();
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+    if (name.length < 2 || name.length > 60) {
+      return res.status(400).json({ error: 'Staff name must be between 2 and 60 characters.' });
+    }
+    if (!/^[a-z0-9._-]{3,30}$/.test(username)) {
+      return res.status(400).json({
+        error: 'Username must be 3–30 characters (letters, numbers, dot, underscore, or dash).',
+      });
+    }
+    if (password.length < 6 || password.length > 128) {
+      return res.status(400).json({ error: 'Staff password must be at least 6 characters.' });
+    }
+
+    const existing = await Staff.findOne({ cafeId: req.cafe._id, username }).select('_id');
+    if (existing) {
+      return res.status(409).json({ error: 'That username is already used by another staff member.' });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    const member = await Staff.create({
+      cafeId: req.cafe._id,
+      name,
+      username,
+      passwordHash,
+      active: true,
+    });
+
+    return res.status(201).json({ staff: member.toPublicJSON() });
+  } catch (err) {
+    if (err?.code === 11000) {
+      return res.status(409).json({ error: 'That username is already used by another staff member.' });
+    }
+    return next(err);
+  }
+});
+
+// DELETE /api/cafe/staff/:id — Owner removes a staff login account
+router.delete('/staff/:id', async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(404).json({ error: 'Staff account not found.' });
+    }
+    const deleted = await Staff.findOneAndDelete({ _id: id, cafeId: req.cafe._id });
+    if (!deleted) {
+      return res.status(404).json({ error: 'Staff account not found.' });
+    }
+    return res.json({ ok: true });
   } catch (err) {
     return next(err);
   }

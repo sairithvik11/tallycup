@@ -7,6 +7,7 @@ export default function StaffAction() {
   const { token } = useParams();
 
   const [card, setCard] = useState(null);
+  const [staffSession, setStaffSession] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
@@ -28,6 +29,7 @@ export default function StaffAction() {
     try {
       const data = await apiRequest(`/api/staff/cards/${encodeURIComponent(token)}`);
       setCard(data.card);
+      setStaffSession(data.staffSession || null);
     } catch (err) {
       setLoadError(err.message || 'Stamp card not found.');
     } finally {
@@ -39,34 +41,49 @@ export default function StaffAction() {
     loadCard();
   }, [loadCard]);
 
+  async function handleStaffLogout() {
+    try {
+      await apiRequest('/api/staff-auth/logout', { method: 'POST' });
+    } catch {
+      // Clear local state regardless
+    }
+    setStaffSession(null);
+  }
+
   async function handleAction(action) {
     if (submitting) return;
     setSuccessMsg('');
     setActionError('');
 
-    if (!/^\d{6}$/.test(pin)) {
+    if (!staffSession && !/^\d{6}$/.test(pin)) {
       setActionError('Please enter the 6-digit staff PIN.');
       return;
     }
 
     setSubmitting(true);
     try {
-      const trimmedStaff = staffName.trim();
-      try {
-        if (trimmedStaff) {
-          window.localStorage.setItem('tallycup_staff_name', trimmedStaff);
-        } else {
-          window.localStorage.removeItem('tallycup_staff_name');
+      let body;
+      if (staffSession) {
+        body = {};
+      } else {
+        const trimmedStaff = staffName.trim();
+        try {
+          if (trimmedStaff) {
+            window.localStorage.setItem('tallycup_staff_name', trimmedStaff);
+          } else {
+            window.localStorage.removeItem('tallycup_staff_name');
+          }
+        } catch {
+          // Ignore storage errors
         }
-      } catch {
-        // Ignore storage errors
+        body = { pin, staffName: trimmedStaff };
       }
 
       const data = await apiRequest(
         `/api/staff/cards/${encodeURIComponent(token)}/${action}`,
         {
           method: 'POST',
-          body: { pin, staffName: trimmedStaff },
+          body,
         }
       );
       setCard(data.card);
@@ -170,32 +187,52 @@ export default function StaffAction() {
             handleAction(card.isFull ? 'redeem' : 'stamp');
           }}
         >
-          <label className="field">
-            <span>Staff name (optional)</span>
-            <input
-              type="text"
-              maxLength={60}
-              placeholder="e.g. Rahul"
-              value={staffName}
-              onChange={(e) => setStaffName(e.target.value)}
-            />
-          </label>
+          {staffSession ? (
+            <div className="staff-session-bar">
+              <span>
+                Signed in as <strong>{staffSession.name}</strong>
+              </span>
+              <span className="staff-session-links">
+                <Link to="/staff-home">My Stats</Link>
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={handleStaffLogout}
+                >
+                  Log Out
+                </button>
+              </span>
+            </div>
+          ) : (
+            <>
+              <label className="field">
+                <span>Staff name (optional)</span>
+                <input
+                  type="text"
+                  maxLength={60}
+                  placeholder="e.g. Rahul"
+                  value={staffName}
+                  onChange={(e) => setStaffName(e.target.value)}
+                />
+              </label>
 
-          <label className="field">
-            <span>6-digit staff PIN</span>
-            <input
-              type="password"
-              inputMode="numeric"
-              required
-              pattern="\d{6}"
-              maxLength={6}
-              autoComplete="one-time-code"
-              placeholder="••••••"
-              className="pin-input"
-              value={pin}
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-            />
-          </label>
+              <label className="field">
+                <span>6-digit staff PIN</span>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  required
+                  pattern="\d{6}"
+                  maxLength={6}
+                  autoComplete="one-time-code"
+                  placeholder="••••••"
+                  className="pin-input"
+                  value={pin}
+                  onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                />
+              </label>
+            </>
+          )}
 
           {card.isFull ? (
             <button
@@ -219,6 +256,15 @@ export default function StaffAction() {
             </button>
           )}
         </form>
+
+        {!staffSession && card.cafeSlug && (
+          <p className="switch-link">
+            Have a staff account?{' '}
+            <Link to={`/staff-login/${card.cafeSlug}?next=${encodeURIComponent(`/staff/${token}`)}`}>
+              Log in instead
+            </Link>
+          </p>
+        )}
 
         <p className="hint">
           Max 1 stamp per card per hour. Double taps are safely ignored.

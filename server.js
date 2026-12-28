@@ -9,6 +9,7 @@ import authRoutes from './routes/auth.js';
 import cafeRoutes from './routes/cafe.js';
 import cardsRoutes from './routes/cards.js';
 import staffRoutes from './routes/staff.js';
+import staffAuthRoutes from './routes/staffAuth.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -56,6 +57,7 @@ export function createApp() {
   // API routes
   app.use('/api/auth', authRoutes);
   app.use('/api/cafe', cafeRoutes);
+  app.use('/api/staff-auth', staffAuthRoutes);
   app.use('/api/staff', staffRoutes);
   app.use('/api', cardsRoutes);
 

@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import { createApp } from '../server.js';
 import Cafe from '../models/Cafe.js';
 import Card from '../models/Card.js';
+import Staff from '../models/Staff.js';
 import Visit from '../models/Visit.js';
 
 const runId = Date.now();
@@ -47,6 +48,7 @@ before(async () => {
 after(async () => {
   if (createdCafeIds.length > 0) {
     await Visit.deleteMany({ cafeId: { $in: createdCafeIds } });
+    await Staff.deleteMany({ cafeId: { $in: createdCafeIds } });
     await Card.deleteMany({ cafeId: { $in: createdCafeIds } });
     await Cafe.deleteMany({ _id: { $in: createdCafeIds } });
   }
@@ -352,6 +354,88 @@ describe('TallyCup API', () => {
     assert.equal(byName.Rahul.rewardsRedeemed, 0);
     assert.equal(byName.Staff.stampsMarked, 1);
     assert.equal(byName.Priya.rewardsRedeemed, 1);
+  });
+
+  it('supports staff login accounts, PIN-free stamping, personal stats, isolation, and removal', async () => {
+    const unauth = await api('/api/cafe/staff');
+    assert.equal(unauth.status, 401);
+
+    const createRes = await api('/api/cafe/staff', {
+      method: 'POST',
+      cookie: cafe1Cookie,
+      body: { name: 'Anita', username: 'anita1', password: 'StaffPassword123' },
+    });
+    assert.equal(createRes.status, 201);
+    assert.equal(createRes.data.staff.passwordHash, undefined);
+    const staffId = createRes.data.staff.id;
+
+    const dupStaff = await api('/api/cafe/staff', {
+      method: 'POST',
+      cookie: cafe1Cookie,
+      body: { name: 'Anita Two', username: 'anita1', password: 'StaffPassword123' },
+    });
+    assert.equal(dupStaff.status, 409);
+
+    const wrongLogin = await api('/api/staff-auth/login', {
+      method: 'POST',
+      body: { cafeSlug: cafe1.slug, username: 'anita1', password: 'wrong' },
+    });
+    assert.equal(wrongLogin.status, 401);
+
+    const loginRes = await api('/api/staff-auth/login', {
+      method: 'POST',
+      body: { cafeSlug: cafe1.slug, username: 'anita1', password: 'StaffPassword123' },
+    });
+    assert.equal(loginRes.status, 200);
+    assert.ok(loginRes.cookie);
+    assert.equal(loginRes.data.staff.passwordHash, undefined);
+    const staffCookie = loginRes.cookie;
+
+    // Staff cookie must NOT grant access to owner dashboard
+    const ownerDashAttempt = await api('/api/cafe/dashboard', { cookie: staffCookie });
+    assert.equal(ownerDashAttempt.status, 401);
+
+    // Staff can stamp without entering a PIN and it records under their account
+    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    await Card.updateOne({ cardToken: customerToken }, { $set: { lastStampedAt: twoHoursAgo } });
+    const stampRes = await api(`/api/staff/cards/${customerToken}/stamp`, {
+      method: 'POST',
+      cookie: staffCookie,
+      body: {},
+    });
+    assert.equal(stampRes.status, 200);
+    assert.equal(stampRes.data.card.stamps, 1);
+
+    const myStats = await api('/api/staff-auth/my-stats', { cookie: staffCookie });
+    assert.equal(myStats.status, 200);
+    assert.deepEqual(myStats.data.stats, {
+      stampsMarked: 1,
+      rewardsRedeemed: 0,
+      totalMarked: 1,
+    });
+
+    // Staff from cafe1 cannot stamp a card belonging to cafe2
+    const joinCafe2 = await api(`/api/join/${cafe2.slug}`, {
+      method: 'POST',
+      body: { name: 'Leo', phone: '9111122222' },
+    });
+    const cafe2Token = joinCafe2.data.card.cardToken;
+    const crossCafe = await api(`/api/staff/cards/${cafe2Token}/stamp`, {
+      method: 'POST',
+      cookie: staffCookie,
+      body: {},
+    });
+    assert.equal(crossCafe.status, 403);
+
+    // Removing the staff account immediately invalidates their session
+    const delRes = await api(`/api/cafe/staff/${staffId}`, {
+      method: 'DELETE',
+      cookie: cafe1Cookie,
+    });
+    assert.equal(delRes.status, 200);
+
+    const afterDelete = await api('/api/staff-auth/me', { cookie: staffCookie });
+    assert.equal(afterDelete.status, 401);
   });
 
   it('rate-limits repeated wrong PIN attempts', async () => {

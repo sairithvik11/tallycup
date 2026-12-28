@@ -25,6 +25,11 @@ const visitSchema = new mongoose.Schema(
       maxlength: 60,
       default: 'Staff',
     },
+    staffId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Staff',
+      default: null,
+    },
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );

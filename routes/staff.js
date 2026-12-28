@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import Cafe from '../models/Cafe.js';
 import Card from '../models/Card.js';
 import Visit from '../models/Visit.js';
+import { getAuthenticatedStaff } from '../middleware/auth.js';
 import { pinLimiter } from '../middleware/rateLimit.js';
 import { cleanText, isValidPin } from '../utils/validation.js';
 
@@ -42,26 +43,48 @@ function buildStaffPayload(card, cafe) {
     totalVisits: card.totalVisits,
     totalRewards: card.totalRewards,
     cafeName: cafe.name,
+    cafeSlug: cafe.slug,
     rewardText: cafe.rewardText,
   };
 }
 
-async function verifyStaffPin(req, res) {
+async function authorizeStaffAction(req, res) {
   const token = cleanText(req.params.token);
   if (!TOKEN_RE.test(token)) {
     res.status(404).json({ error: 'Stamp card not found.' });
     return null;
   }
 
-  const pin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
-  if (!isValidPin(pin)) {
-    res.status(400).json({ error: 'Please enter the 6-digit staff PIN.' });
-    return null;
-  }
-
   const card = await Card.findOne({ cardToken: token });
   if (!card) {
     res.status(404).json({ error: 'Stamp card not found.' });
+    return null;
+  }
+
+  // Path 1: Logged-in staff account (no PIN needed!)
+  const loggedInStaff = await getAuthenticatedStaff(req);
+  if (loggedInStaff) {
+    if (String(loggedInStaff.cafeId) !== String(card.cafeId)) {
+      res.status(403).json({ error: 'This card belongs to a different cafe.' });
+      return null;
+    }
+    const cafe = await Cafe.findById(card.cafeId).select('name slug rewardText stampsNeeded');
+    if (!cafe) {
+      res.status(404).json({ error: 'Cafe not found for this card.' });
+      return null;
+    }
+    return {
+      card,
+      cafe,
+      staffName: loggedInStaff.name,
+      staffId: loggedInStaff._id,
+    };
+  }
+
+  // Path 2: Shared 6-digit staff PIN (original flow stays 100% supported)
+  const pin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
+  if (!isValidPin(pin)) {
+    res.status(400).json({ error: 'Please enter the 6-digit staff PIN.' });
     return null;
   }
 
@@ -77,7 +100,12 @@ async function verifyStaffPin(req, res) {
     return null;
   }
 
-  return { card, cafe };
+  return {
+    card,
+    cafe,
+    staffName: cleanText(req.body?.staffName).slice(0, 60) || 'Staff',
+    staffId: null,
+  };
 }
 
 // GET /api/staff/cards/:token — Card summary for the staff scan screen
@@ -93,12 +121,21 @@ router.get('/cards/:token', async (req, res, next) => {
       return res.status(404).json({ error: 'Stamp card not found.' });
     }
 
-    const cafe = await Cafe.findById(card.cafeId).select('name rewardText stampsNeeded');
+    const cafe = await Cafe.findById(card.cafeId).select('name slug rewardText stampsNeeded');
     if (!cafe) {
       return res.status(404).json({ error: 'Cafe not found for this card.' });
     }
 
-    return res.json({ card: buildStaffPayload(card, cafe) });
+    const loggedInStaff = await getAuthenticatedStaff(req);
+    const staffSession =
+      loggedInStaff && String(loggedInStaff.cafeId) === String(cafe._id)
+        ? loggedInStaff.toPublicJSON()
+        : null;
+
+    return res.json({
+      card: buildStaffPayload(card, cafe),
+      staffSession,
+    });
   } catch (err) {
     return next(err);
   }
@@ -107,10 +144,10 @@ router.get('/cards/:token', async (req, res, next) => {
 // POST /api/staff/cards/:token/stamp — Atomic +1 stamp (max 1 per hour)
 router.post('/cards/:token/stamp', pinLimiter, async (req, res, next) => {
   try {
-    const verified = await verifyStaffPin(req, res);
-    if (!verified) return;
+    const auth = await authorizeStaffAction(req, res);
+    if (!auth) return;
 
-    const { card, cafe } = verified;
+    const { card, cafe, staffName, staffId } = auth;
     const now = new Date();
     const cutoff = new Date(now.getTime() - ONE_HOUR_MS);
 
@@ -144,13 +181,12 @@ router.post('/cards/:token/stamp', pinLimiter, async (req, res, next) => {
       });
     }
 
-    const staffName = cleanText(req.body?.staffName).slice(0, 60) || 'Staff';
-
     await Visit.create({
       cafeId: cafe._id,
       cardId: updated._id,
       type: 'stamp',
       staffName,
+      staffId,
     });
 
     const isNowFull = updated.stamps >= cafe.stampsNeeded;
@@ -168,10 +204,10 @@ router.post('/cards/:token/stamp', pinLimiter, async (req, res, next) => {
 // POST /api/staff/cards/:token/redeem — Atomic redeem & reset to 0 when full
 router.post('/cards/:token/redeem', pinLimiter, async (req, res, next) => {
   try {
-    const verified = await verifyStaffPin(req, res);
-    if (!verified) return;
+    const auth = await authorizeStaffAction(req, res);
+    if (!auth) return;
 
-    const { card, cafe } = verified;
+    const { card, cafe, staffName, staffId } = auth;
 
     // Atomic conditional update prevents double-tap reward redemption
     const updated = await Card.findOneAndUpdate(
@@ -196,13 +232,12 @@ router.post('/cards/:token/redeem', pinLimiter, async (req, res, next) => {
       });
     }
 
-    const staffName = cleanText(req.body?.staffName).slice(0, 60) || 'Staff';
-
     await Visit.create({
       cafeId: cafe._id,
       cardId: updated._id,
       type: 'redeem',
       staffName,
+      staffId,
     });
 
     return res.json({

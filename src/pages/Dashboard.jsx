@@ -11,6 +11,13 @@ export default function Dashboard() {
   const [customers, setCustomers] = useState([]);
   const [showCustomers, setShowCustomers] = useState(false);
   const [staffActivity, setStaffActivity] = useState([]);
+  const [staffAccounts, setStaffAccounts] = useState([]);
+  const [staffLoginUrl, setStaffLoginUrl] = useState('');
+  const [staffForm, setStaffForm] = useState({ name: '', username: '', password: '' });
+  const [staffSaving, setStaffSaving] = useState(false);
+  const [staffMsg, setStaffMsg] = useState('');
+  const [staffError, setStaffError] = useState('');
+  const [staffLinkCopy, setStaffLinkCopy] = useState('idle');
   const [qr, setQr] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -30,16 +37,19 @@ export default function Dashboard() {
     setLoading(true);
     setLoadError('');
     try {
-      const [dashData, qrData, custData, staffData] = await Promise.all([
+      const [dashData, qrData, custData, staffData, staffAccountsData] = await Promise.all([
         apiRequest('/api/cafe/dashboard'),
         apiRequest('/api/cafe/join-qr'),
         apiRequest('/api/cafe/customers'),
         apiRequest('/api/cafe/staff-activity'),
+        apiRequest('/api/cafe/staff'),
       ]);
       setCafe(dashData.cafe);
       setStats(dashData.stats);
       setCustomers(custData.customers || []);
       setStaffActivity(staffData.staff || []);
+      setStaffAccounts(staffAccountsData.staff || []);
+      setStaffLoginUrl(staffAccountsData.staffLoginUrl || '');
       setQr(qrData);
       setSettingsForm({
         name: dashData.cafe.name,
@@ -107,6 +117,53 @@ export default function Dashboard() {
       setSaveError(err.message || 'Could not save settings.');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleAddStaff(e) {
+    e.preventDefault();
+    setStaffSaving(true);
+    setStaffMsg('');
+    setStaffError('');
+
+    try {
+      const data = await apiRequest('/api/cafe/staff', {
+        method: 'POST',
+        body: staffForm,
+      });
+      setStaffAccounts((prev) => [data.staff, ...prev]);
+      setStaffForm({ name: '', username: '', password: '' });
+      setStaffMsg(`Staff login created for ${data.staff.name} (${data.staff.username}).`);
+    } catch (err) {
+      setStaffError(err.message || 'Could not create staff login.');
+    } finally {
+      setStaffSaving(false);
+    }
+  }
+
+  async function handleDeleteStaff(member) {
+    setStaffMsg('');
+    setStaffError('');
+    try {
+      await apiRequest(`/api/cafe/staff/${encodeURIComponent(member.id)}`, {
+        method: 'DELETE',
+      });
+      setStaffAccounts((prev) => prev.filter((m) => m.id !== member.id));
+      setStaffMsg(`Removed staff login for ${member.name}.`);
+    } catch (err) {
+      setStaffError(err.message || 'Could not remove staff account.');
+    }
+  }
+
+  async function handleCopyStaffLink() {
+    if (!staffLoginUrl) return;
+    try {
+      await navigator.clipboard.writeText(staffLoginUrl);
+      setStaffLinkCopy('copied');
+      setTimeout(() => setStaffLinkCopy('idle'), 2200);
+    } catch {
+      setStaffLinkCopy('failed');
+      setTimeout(() => setStaffLinkCopy('idle'), 3000);
     }
   }
 
@@ -303,6 +360,138 @@ export default function Dashboard() {
               </button>
             </div>
           </div>
+        </section>
+
+        <section className="panel no-print" aria-label="Staff logins">
+          <h2>Staff Logins</h2>
+          <p className="muted">
+            Create personal logins so staff can stamp cards without entering the shared PIN,
+            and every stamp is tracked under their name.
+          </p>
+
+          {staffLoginUrl && (
+            <div className="staff-login-share">
+              <div>
+                <div className="field-label-small">Staff login link</div>
+                <p className="join-url">{staffLoginUrl}</p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                onClick={handleCopyStaffLink}
+              >
+                {staffLinkCopy === 'copied'
+                  ? 'Copied!'
+                  : staffLinkCopy === 'failed'
+                    ? 'Copy manually'
+                    : 'Copy Link'}
+              </button>
+            </div>
+          )}
+
+          {staffMsg && (
+            <div className="alert alert-ok" role="status">
+              {staffMsg}
+            </div>
+          )}
+          {staffError && (
+            <div className="alert alert-error" role="alert">
+              {staffError}
+            </div>
+          )}
+
+          <form onSubmit={handleAddStaff} className="form" style={{ marginBottom: 20 }}>
+            <div className="field-row">
+              <label className="field">
+                <span>Staff name</span>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={60}
+                  placeholder="e.g. Rahul"
+                  value={staffForm.name}
+                  onChange={(e) =>
+                    setStaffForm((prev) => ({ ...prev, name: e.target.value }))
+                  }
+                />
+              </label>
+
+              <label className="field">
+                <span>Username</span>
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={30}
+                  autoCapitalize="none"
+                  placeholder="e.g. rahul1"
+                  value={staffForm.username}
+                  onChange={(e) =>
+                    setStaffForm((prev) => ({
+                      ...prev,
+                      username: e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ''),
+                    }))
+                  }
+                />
+              </label>
+            </div>
+
+            <label className="field">
+              <span>Password (at least 6 characters)</span>
+              <input
+                type="password"
+                required
+                minLength={6}
+                maxLength={128}
+                autoComplete="new-password"
+                placeholder="Set a password for this staff member"
+                value={staffForm.password}
+                onChange={(e) =>
+                  setStaffForm((prev) => ({ ...prev, password: e.target.value }))
+                }
+              />
+            </label>
+
+            <button type="submit" className="btn btn-primary" disabled={staffSaving}>
+              {staffSaving ? 'Creating staff login...' : 'Add Staff Login'}
+            </button>
+          </form>
+
+          {staffAccounts.length === 0 ? (
+            <p className="muted small-mb">No staff logins created yet.</p>
+          ) : (
+            <div className="list-table-wrap">
+              <table className="list-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Username</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {staffAccounts.map((m) => (
+                    <tr key={m.id}>
+                      <td>
+                        <strong>{m.name}</strong>
+                      </td>
+                      <td>{m.username}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="link-btn link-btn-danger"
+                          onClick={() => handleDeleteStaff(m)}
+                        >
+                          Remove
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
 
         <section className="panel no-print" aria-label="Cafe settings">

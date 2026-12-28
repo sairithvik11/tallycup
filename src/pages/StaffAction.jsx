@@ -1,0 +1,200 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { apiRequest } from '../api.js';
+import { BrandBadge, LoadingScreen } from '../components/Brand.jsx';
+
+export default function StaffAction() {
+  const { token } = useParams();
+
+  const [card, setCard] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+
+  const [pin, setPin] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [successMsg, setSuccessMsg] = useState('');
+  const [actionError, setActionError] = useState('');
+
+  const loadCard = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const data = await apiRequest(`/api/staff/cards/${encodeURIComponent(token)}`);
+      setCard(data.card);
+    } catch (err) {
+      setLoadError(err.message || 'Stamp card not found.');
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    loadCard();
+  }, [loadCard]);
+
+  async function handleAction(action) {
+    if (submitting) return;
+    setSuccessMsg('');
+    setActionError('');
+
+    if (!/^\d{6}$/.test(pin)) {
+      setActionError('Please enter the 6-digit staff PIN.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const data = await apiRequest(
+        `/api/staff/cards/${encodeURIComponent(token)}/${action}`,
+        {
+          method: 'POST',
+          body: { pin },
+        }
+      );
+      setCard(data.card);
+      setSuccessMsg(data.message || 'Done!');
+      setPin('');
+    } catch (err) {
+      setActionError(err.message || 'Could not complete action.');
+      if (err.data?.card) {
+        setCard(err.data.card);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (loading) {
+    return <LoadingScreen brand="TallyCup Staff" message="Loading customer card..." />;
+  }
+
+  if (loadError || !card) {
+    return (
+      <main className="page page-center">
+        <div className="panel panel-narrow center-text">
+          <BrandBadge label="TallyCup Staff" />
+          <h1>Card not found</h1>
+          <p className="muted">{loadError || 'Invalid QR code.'}</p>
+          <Link to="/" className="btn btn-secondary btn-full">
+            Go Home
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
+  const circles = Array.from({ length: card.stampsNeeded }, (_, idx) => idx < card.stamps);
+
+  return (
+    <main className="page page-center">
+      <div className="panel panel-narrow center-text">
+        <BrandBadge label="TallyCup Staff" />
+        <h1>{card.cafeName}</h1>
+        <p className="card-owner">
+          Customer: <strong>{card.name}</strong>{' '}
+          <span className="muted-inline">({card.phoneMasked})</span>
+        </p>
+
+        <div className={`reward-banner ${card.isFull ? 'reward-banner-ready' : ''}`}>
+          <div className="staff-count">
+            {Math.min(card.stamps, card.stampsNeeded)} / {card.stampsNeeded} stamps
+          </div>
+          <div>
+            {card.isFull ? (
+              <>
+                Ready to redeem: <strong>{card.rewardText}</strong>
+              </>
+            ) : (
+              <>
+                {card.remaining} more to earn <strong>{card.rewardText}</strong>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div
+          className={card.stampsNeeded <= 5 ? 'stamps-grid-compact' : 'stamps-grid'}
+          aria-hidden="true"
+        >
+          {circles.map((filled, idx) => (
+            <div key={idx} className={`stamp-circle ${filled ? 'stamp-filled' : ''}`}>
+              {filled ? '✓' : idx + 1}
+            </div>
+          ))}
+        </div>
+
+        {successMsg && (
+          <div className="alert alert-ok" role="status">
+            {successMsg}
+          </div>
+        )}
+        {actionError && (
+          <div className="alert alert-error" role="alert">
+            {actionError}
+          </div>
+        )}
+
+        {!card.isFull && card.minutesUntilNextStamp > 0 && (
+          <div className="alert alert-warn" role="status">
+            Already stamped recently. Next stamp allowed in{' '}
+            <strong>
+              {card.minutesUntilNextStamp}{' '}
+              {card.minutesUntilNextStamp === 1 ? 'minute' : 'minutes'}
+            </strong>
+            .
+          </div>
+        )}
+
+        <form
+          className="form staff-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleAction(card.isFull ? 'redeem' : 'stamp');
+          }}
+        >
+          <label className="field">
+            <span>6-digit staff PIN</span>
+            <input
+              type="password"
+              inputMode="numeric"
+              required
+              pattern="\d{6}"
+              maxLength={6}
+              autoComplete="one-time-code"
+              placeholder="••••••"
+              className="pin-input"
+              value={pin}
+              onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+            />
+          </label>
+
+          {card.isFull ? (
+            <button
+              type="submit"
+              className="btn btn-redeem btn-full"
+              disabled={submitting}
+            >
+              {submitting ? 'Redeeming...' : `Redeem Reward & Reset to 0`}
+            </button>
+          ) : (
+            <button
+              type="submit"
+              className="btn btn-primary btn-full"
+              disabled={submitting || !card.canStamp}
+            >
+              {submitting
+                ? 'Adding stamp...'
+                : card.canStamp
+                  ? 'Add 1 Stamp'
+                  : 'Cooldown Active (1/hour)'}
+            </button>
+          )}
+        </form>
+
+        <p className="hint">
+          Max 1 stamp per card per hour. Double taps are safely ignored.
+        </p>
+      </div>
+    </main>
+  );
+}

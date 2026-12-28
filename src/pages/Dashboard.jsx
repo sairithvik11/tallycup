@@ -1,0 +1,302 @@
+import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { apiRequest } from '../api.js';
+import { BrandBadge, LoadingScreen } from '../components/Brand.jsx';
+
+export default function Dashboard() {
+  const navigate = useNavigate();
+
+  const [cafe, setCafe] = useState(null);
+  const [stats, setStats] = useState({ customers: 0, visits: 0, rewards: 0 });
+  const [qr, setQr] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+
+  const [settingsForm, setSettingsForm] = useState({
+    name: '',
+    rewardText: '',
+    stampsNeeded: '8',
+    pin: '',
+  });
+  const [saving, setSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [copyStatus, setCopyStatus] = useState('idle'); // idle | copied | failed
+
+  async function loadDashboard() {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const [dashData, qrData] = await Promise.all([
+        apiRequest('/api/cafe/dashboard'),
+        apiRequest('/api/cafe/join-qr'),
+      ]);
+      setCafe(dashData.cafe);
+      setStats(dashData.stats);
+      setQr(qrData);
+      setSettingsForm({
+        name: dashData.cafe.name,
+        rewardText: dashData.cafe.rewardText,
+        stampsNeeded: String(dashData.cafe.stampsNeeded),
+        pin: '',
+      });
+    } catch (err) {
+      if (err.status === 401) {
+        navigate('/login', { replace: true });
+        return;
+      }
+      setLoadError(err.message || 'Could not load dashboard.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadDashboard();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function handleLogout() {
+    try {
+      await apiRequest('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Redirect even if logout request fails
+    }
+    navigate('/login', { replace: true });
+  }
+
+  async function handleSaveSettings(e) {
+    e.preventDefault();
+    setSaving(true);
+    setSaveMessage('');
+    setSaveError('');
+
+    try {
+      const data = await apiRequest('/api/cafe/settings', {
+        method: 'PUT',
+        body: {
+          name: settingsForm.name,
+          rewardText: settingsForm.rewardText,
+          stampsNeeded: Number(settingsForm.stampsNeeded),
+          pin: settingsForm.pin,
+        },
+      });
+      setCafe(data.cafe);
+      setSettingsForm((prev) => ({
+        ...prev,
+        name: data.cafe.name,
+        rewardText: data.cafe.rewardText,
+        stampsNeeded: String(data.cafe.stampsNeeded),
+        pin: '',
+      }));
+      const qrData = await apiRequest('/api/cafe/join-qr');
+      setQr(qrData);
+      setSaveMessage(
+        settingsForm.pin
+          ? 'Settings and new staff PIN saved.'
+          : 'Settings saved.'
+      );
+    } catch (err) {
+      setSaveError(err.message || 'Could not save settings.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleCopyLink() {
+    if (!qr?.joinUrl) return;
+    try {
+      await navigator.clipboard.writeText(qr.joinUrl);
+      setCopyStatus('copied');
+      setTimeout(() => setCopyStatus('idle'), 2200);
+    } catch {
+      setCopyStatus('failed');
+      setTimeout(() => setCopyStatus('idle'), 3000);
+    }
+  }
+
+  if (loading) {
+    return <LoadingScreen message="Loading your cafe dashboard..." />;
+  }
+
+  if (loadError) {
+    return (
+      <main className="page page-center">
+        <div className="panel panel-narrow center-text">
+          <BrandBadge />
+          <div className="alert alert-error">{loadError}</div>
+          <button type="button" className="btn btn-primary btn-full" onClick={loadDashboard}>
+            Try Again
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="page">
+      <div className="dashboard-wrap">
+        <header className="dash-header no-print">
+          <div>
+            <BrandBadge />
+            <h1>{cafe.name}</h1>
+            <p className="muted small-mb">
+              {cafe.stampsNeeded} stamps = {cafe.rewardText}
+            </p>
+          </div>
+          <button type="button" className="btn btn-secondary btn-compact" onClick={handleLogout}>
+            Log Out
+          </button>
+        </header>
+
+        <section className="stats-grid no-print" aria-label="Cafe counts">
+          <div className="stat-card">
+            <div className="stat-value">{stats.customers}</div>
+            <div className="stat-label">Customers</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-value">{stats.visits}</div>
+            <div className="stat-label">Visits</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-value">{stats.rewards}</div>
+            <div className="stat-label">Rewards</div>
+          </div>
+        </section>
+
+        {stats.customers === 0 && (
+          <div className="empty-state no-print" role="status">
+            No customers yet! Print or share the QR poster below so your first regular can join.
+          </div>
+        )}
+
+        <section className="panel print-poster" aria-label="Printable join QR code">
+          <div className="qr-poster-inner">
+            <BrandBadge label="TallyCup Stamp Card" />
+            <h2 className="poster-cafe">{cafe.name}</h2>
+            <p className="poster-reward">
+              Collect <strong>{cafe.stampsNeeded} stamps</strong> to get{' '}
+              <strong>{cafe.rewardText}</strong>
+            </p>
+
+            {qr?.qrDataUrl && (
+              <img
+                src={qr.qrDataUrl}
+                alt={`Join QR code for ${cafe.name}`}
+                className="qr-image"
+              />
+            )}
+
+            <p className="poster-cta">Scan with your phone camera to join — no app needed!</p>
+            {qr?.joinUrl && <p className="join-url">{qr.joinUrl}</p>}
+
+            <div className="button-row no-print">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => window.print()}
+              >
+                Print QR Poster
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={handleCopyLink}>
+                {copyStatus === 'copied'
+                  ? 'Link Copied!'
+                  : copyStatus === 'failed'
+                    ? 'Copy manually below'
+                    : 'Copy Join Link'}
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section className="panel no-print" aria-label="Cafe settings">
+          <h2>Cafe Settings</h2>
+          <p className="muted">Update your reward details or change your 6-digit staff PIN.</p>
+
+          {saveMessage && (
+            <div className="alert alert-ok" role="status">
+              {saveMessage}
+            </div>
+          )}
+          {saveError && (
+            <div className="alert alert-error" role="alert">
+              {saveError}
+            </div>
+          )}
+
+          <form onSubmit={handleSaveSettings} className="form">
+            <label className="field">
+              <span>Cafe name</span>
+              <input
+                type="text"
+                required
+                minLength={2}
+                maxLength={80}
+                value={settingsForm.name}
+                onChange={(e) =>
+                  setSettingsForm((prev) => ({ ...prev, name: e.target.value }))
+                }
+              />
+            </label>
+
+            <label className="field">
+              <span>Reward</span>
+              <input
+                type="text"
+                required
+                minLength={2}
+                maxLength={120}
+                value={settingsForm.rewardText}
+                onChange={(e) =>
+                  setSettingsForm((prev) => ({ ...prev, rewardText: e.target.value }))
+                }
+              />
+            </label>
+
+            <div className="field-row">
+              <label className="field">
+                <span>Stamps needed (3–20)</span>
+                <input
+                  type="number"
+                  required
+                  min={3}
+                  max={20}
+                  step={1}
+                  value={settingsForm.stampsNeeded}
+                  onChange={(e) =>
+                    setSettingsForm((prev) => ({
+                      ...prev,
+                      stampsNeeded: e.target.value,
+                    }))
+                  }
+                />
+              </label>
+
+              <label className="field">
+                <span>New staff PIN (optional)</span>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  pattern="\d{6}"
+                  maxLength={6}
+                  placeholder="Leave blank to keep"
+                  value={settingsForm.pin}
+                  onChange={(e) =>
+                    setSettingsForm((prev) => ({
+                      ...prev,
+                      pin: e.target.value.replace(/\D/g, '').slice(0, 6),
+                    }))
+                  }
+                />
+              </label>
+            </div>
+
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              {saving ? 'Saving...' : 'Save Settings'}
+            </button>
+          </form>
+        </section>
+      </div>
+    </main>
+  );
+}

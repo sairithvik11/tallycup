@@ -19,6 +19,12 @@ const visitSchema = new mongoose.Schema(
       enum: ['stamp', 'redeem'],
       required: true,
     },
+    staffName: {
+      type: String,
+      trim: true,
+      maxlength: 60,
+      default: 'Staff',
+    },
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );

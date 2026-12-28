@@ -277,7 +277,7 @@ describe('TallyCup API', () => {
     await Card.updateOne({ cardToken: customerToken }, { $set: { lastStampedAt: twoHoursAgo } });
     const s2 = await api(`/api/staff/cards/${customerToken}/stamp`, {
       method: 'POST',
-      body: { pin: '445566' },
+      body: { pin: '445566', staffName: 'Rahul' },
     });
     assert.equal(s2.status, 200);
     assert.equal(s2.data.card.stamps, 2);
@@ -285,7 +285,7 @@ describe('TallyCup API', () => {
     await Card.updateOne({ cardToken: customerToken }, { $set: { lastStampedAt: twoHoursAgo } });
     const s3 = await api(`/api/staff/cards/${customerToken}/stamp`, {
       method: 'POST',
-      body: { pin: '445566' },
+      body: { pin: '445566', staffName: 'Rahul' },
     });
     assert.equal(s3.status, 200);
     assert.equal(s3.data.card.isFull, true);
@@ -293,18 +293,18 @@ describe('TallyCup API', () => {
     await Card.updateOne({ cardToken: customerToken }, { $set: { lastStampedAt: twoHoursAgo } });
     const overflow = await api(`/api/staff/cards/${customerToken}/stamp`, {
       method: 'POST',
-      body: { pin: '445566' },
+      body: { pin: '445566', staffName: 'Rahul' },
     });
     assert.equal(overflow.status, 409);
 
     const [r1, r2] = await Promise.all([
       api(`/api/staff/cards/${customerToken}/redeem`, {
         method: 'POST',
-        body: { pin: '445566' },
+        body: { pin: '445566', staffName: 'Priya' },
       }),
       api(`/api/staff/cards/${customerToken}/redeem`, {
         method: 'POST',
-        body: { pin: '445566' },
+        body: { pin: '445566', staffName: 'Priya' },
       }),
     ]);
 
@@ -327,6 +327,31 @@ describe('TallyCup API', () => {
       visits: 3,
       rewards: 1,
     });
+  });
+
+  it('lists customer details (without cardToken) and staff activity for the owner', async () => {
+    const unauthCust = await api('/api/cafe/customers');
+    assert.equal(unauthCust.status, 401);
+
+    const custRes = await api('/api/cafe/customers', { cookie: cafe1Cookie });
+    assert.equal(custRes.status, 200);
+    assert.equal(custRes.data.customers.length, 1);
+    assert.equal(custRes.data.customers[0].name, 'Maya');
+    assert.equal(custRes.data.customers[0].phone, '9876501234');
+    assert.equal(custRes.data.customers[0].totalVisits, 3);
+    assert.equal(custRes.data.customers[0].totalRewards, 1);
+    assert.equal(custRes.data.customers[0].cardToken, undefined);
+
+    const unauthStaff = await api('/api/cafe/staff-activity');
+    assert.equal(unauthStaff.status, 401);
+
+    const staffRes = await api('/api/cafe/staff-activity', { cookie: cafe1Cookie });
+    assert.equal(staffRes.status, 200);
+    const byName = Object.fromEntries(staffRes.data.staff.map((s) => [s.name, s]));
+    assert.equal(byName.Rahul.stampsMarked, 2);
+    assert.equal(byName.Rahul.rewardsRedeemed, 0);
+    assert.equal(byName.Staff.stampsMarked, 1);
+    assert.equal(byName.Priya.rewardsRedeemed, 1);
   });
 
   it('rate-limits repeated wrong PIN attempts', async () => {

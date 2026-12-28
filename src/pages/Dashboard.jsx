@@ -8,6 +8,9 @@ export default function Dashboard() {
 
   const [cafe, setCafe] = useState(null);
   const [stats, setStats] = useState({ customers: 0, visits: 0, rewards: 0 });
+  const [customers, setCustomers] = useState([]);
+  const [showCustomers, setShowCustomers] = useState(false);
+  const [staffActivity, setStaffActivity] = useState([]);
   const [qr, setQr] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -27,12 +30,16 @@ export default function Dashboard() {
     setLoading(true);
     setLoadError('');
     try {
-      const [dashData, qrData] = await Promise.all([
+      const [dashData, qrData, custData, staffData] = await Promise.all([
         apiRequest('/api/cafe/dashboard'),
         apiRequest('/api/cafe/join-qr'),
+        apiRequest('/api/cafe/customers'),
+        apiRequest('/api/cafe/staff-activity'),
       ]);
       setCafe(dashData.cafe);
       setStats(dashData.stats);
+      setCustomers(custData.customers || []);
+      setStaffActivity(staffData.staff || []);
       setQr(qrData);
       setSettingsForm({
         name: dashData.cafe.name,
@@ -150,10 +157,16 @@ export default function Dashboard() {
         </header>
 
         <section className="stats-grid no-print" aria-label="Cafe counts">
-          <div className="stat-card">
+          <button
+            type="button"
+            className={`stat-card stat-card-btn ${showCustomers ? 'stat-card-active' : ''}`}
+            onClick={() => setShowCustomers((prev) => !prev)}
+            aria-expanded={showCustomers}
+          >
             <div className="stat-value">{stats.customers}</div>
             <div className="stat-label">Customers</div>
-          </div>
+            <div className="stat-sublabel">{showCustomers ? 'Hide details' : 'View details'}</div>
+          </button>
           <div className="stat-card">
             <div className="stat-value">{stats.visits}</div>
             <div className="stat-label">Visits</div>
@@ -162,6 +175,89 @@ export default function Dashboard() {
             <div className="stat-value">{stats.rewards}</div>
             <div className="stat-label">Rewards</div>
           </div>
+        </section>
+
+        {showCustomers && (
+          <section className="panel no-print" aria-label="Customer list">
+            <h2>Customers ({customers.length})</h2>
+            {customers.length === 0 ? (
+              <p className="muted small-mb">No customers have joined yet.</p>
+            ) : (
+              <div className="list-table-wrap">
+                <table className="list-table">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Phone</th>
+                      <th>Stamps</th>
+                      <th>Visits</th>
+                      <th>Rewards</th>
+                      <th>Last Visit</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {customers.map((c) => (
+                      <tr key={c.id}>
+                        <td>
+                          <strong>{c.name}</strong>
+                        </td>
+                        <td>{c.phone}</td>
+                        <td>
+                          {Math.min(c.stamps, cafe.stampsNeeded)} / {cafe.stampsNeeded}
+                        </td>
+                        <td>{c.totalVisits}</td>
+                        <td>{c.totalRewards}</td>
+                        <td>
+                          {c.lastStampedAt
+                            ? new Date(c.lastStampedAt).toLocaleDateString()
+                            : 'Not stamped yet'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
+
+        <section className="panel no-print" aria-label="Staff list">
+          <h2>Staff Activity</h2>
+          <p className="muted">How many stamps and rewards each staff member has marked.</p>
+          {staffActivity.length === 0 ? (
+            <p className="muted small-mb">No stamps or rewards marked yet.</p>
+          ) : (
+            <div className="list-table-wrap">
+              <table className="list-table">
+                <thead>
+                  <tr>
+                    <th>Staff Name</th>
+                    <th>Stamps Marked</th>
+                    <th>Rewards</th>
+                    <th>Total</th>
+                    <th>Last Marked</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {staffActivity.map((s) => (
+                    <tr key={s.name}>
+                      <td>
+                        <strong>{s.name}</strong>
+                      </td>
+                      <td>{s.stampsMarked}</td>
+                      <td>{s.rewardsRedeemed}</td>
+                      <td>{s.totalMarked}</td>
+                      <td>
+                        {s.lastActionAt
+                          ? new Date(s.lastActionAt).toLocaleDateString()
+                          : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
 
         {stats.customers === 0 && (

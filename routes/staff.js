@@ -144,10 +144,13 @@ router.post('/cards/:token/stamp', pinLimiter, async (req, res, next) => {
       });
     }
 
+    const staffName = cleanText(req.body?.staffName).slice(0, 60) || 'Staff';
+
     await Visit.create({
       cafeId: cafe._id,
       cardId: updated._id,
       type: 'stamp',
+      staffName,
     });
 
     const isNowFull = updated.stamps >= cafe.stampsNeeded;
@@ -193,10 +196,13 @@ router.post('/cards/:token/redeem', pinLimiter, async (req, res, next) => {
       });
     }
 
+    const staffName = cleanText(req.body?.staffName).slice(0, 60) || 'Staff';
+
     await Visit.create({
       cafeId: cafe._id,
       cardId: updated._id,
       type: 'redeem',
+      staffName,
     });
 
     return res.json({

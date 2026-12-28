@@ -10,6 +10,13 @@ export default function StaffAction() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
+  const [staffName, setStaffName] = useState(() => {
+    try {
+      return window.localStorage.getItem('tallycup_staff_name') || '';
+    } catch {
+      return '';
+    }
+  });
   const [pin, setPin] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
@@ -44,11 +51,22 @@ export default function StaffAction() {
 
     setSubmitting(true);
     try {
+      const trimmedStaff = staffName.trim();
+      try {
+        if (trimmedStaff) {
+          window.localStorage.setItem('tallycup_staff_name', trimmedStaff);
+        } else {
+          window.localStorage.removeItem('tallycup_staff_name');
+        }
+      } catch {
+        // Ignore storage errors
+      }
+
       const data = await apiRequest(
         `/api/staff/cards/${encodeURIComponent(token)}/${action}`,
         {
           method: 'POST',
-          body: { pin },
+          body: { pin, staffName: trimmedStaff },
         }
       );
       setCard(data.card);
@@ -152,6 +170,17 @@ export default function StaffAction() {
             handleAction(card.isFull ? 'redeem' : 'stamp');
           }}
         >
+          <label className="field">
+            <span>Staff name (optional)</span>
+            <input
+              type="text"
+              maxLength={60}
+              placeholder="e.g. Rahul"
+              value={staffName}
+              onChange={(e) => setStaffName(e.target.value)}
+            />
+          </label>
+
           <label className="field">
             <span>6-digit staff PIN</span>
             <input

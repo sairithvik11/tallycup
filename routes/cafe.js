@@ -35,6 +35,85 @@ router.get('/dashboard', async (req, res, next) => {
   }
 });
 
+// GET /api/cafe/customers — Customer names and details for the owner dashboard
+router.get('/customers', async (req, res, next) => {
+  try {
+    const cards = await Card.find({ cafeId: req.cafe._id })
+      .select('name phone stamps totalVisits totalRewards lastStampedAt createdAt')
+      .sort({ lastStampedAt: -1, createdAt: -1 })
+      .lean();
+
+    const customers = cards.map((c) => ({
+      id: String(c._id),
+      name: c.name,
+      phone: c.phone,
+      stamps: c.stamps,
+      totalVisits: c.totalVisits,
+      totalRewards: c.totalRewards,
+      lastStampedAt: c.lastStampedAt,
+      createdAt: c.createdAt,
+    }));
+
+    return res.json({ customers });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// GET /api/cafe/staff-activity — Count of stamps & rewards marked by each staff member
+router.get('/staff-activity', async (req, res, next) => {
+  try {
+    const rows = await Visit.aggregate([
+      { $match: { cafeId: req.cafe._id } },
+      {
+        $project: {
+          type: 1,
+          createdAt: 1,
+          staffName: {
+            $cond: [
+              {
+                $or: [
+                  { $eq: ['$staffName', null] },
+                  { $eq: ['$staffName', ''] },
+                ],
+              },
+              'Staff',
+              '$staffName',
+            ],
+          },
+        },
+      },
+      {
+        $group: {
+          _id: '$staffName',
+          stampsMarked: {
+            $sum: { $cond: [{ $eq: ['$type', 'stamp'] }, 1, 0] },
+          },
+          rewardsRedeemed: {
+            $sum: { $cond: [{ $eq: ['$type', 'redeem'] }, 1, 0] },
+          },
+          lastActionAt: { $max: '$createdAt' },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          name: '$_id',
+          stampsMarked: 1,
+          rewardsRedeemed: 1,
+          totalMarked: { $add: ['$stampsMarked', '$rewardsRedeemed'] },
+          lastActionAt: 1,
+        },
+      },
+      { $sort: { totalMarked: -1, lastActionAt: -1 } },
+    ]);
+
+    return res.json({ staff: rows });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 // PUT /api/cafe/settings
 router.put('/settings', async (req, res, next) => {
   try {

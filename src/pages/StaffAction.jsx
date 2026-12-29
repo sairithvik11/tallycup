@@ -9,6 +9,7 @@ import StamperScene, {
   getStampTilt,
 } from '../components/StamperScene.jsx';
 import DevToolbar from '../components/DevToolbar.jsx';
+import { RedeemEnvelopeSwap } from '../components/EnvelopeIntro.jsx';
 
 export default function StaffAction() {
   const { token } = useParams();
@@ -36,6 +37,8 @@ export default function StaffAction() {
   const [introWaveDone, setIntroWaveDone] = useState(false);
   const [stamperKey, setStamperKey] = useState(0);
   const [stamperTargetIdx, setStamperTargetIdx] = useState(null);
+  const [showRedeemSwap, setShowRedeemSwap] = useState(false);
+  const [redeemSwapKey, setRedeemSwapKey] = useState(0);
   const cardPanelRef = useRef(null);
   const circleRefs = useRef([]);
 
@@ -134,10 +137,12 @@ export default function StaffAction() {
         }
       } else if (action === 'redeem') {
         setJustStampedIdx(null);
-        setResetAnimKey((k) => k + 1);
         triggerHaptic([25, 40, 25]);
         if (shouldCelebrateOnce(`staff_${token}_redeem_${data.card.totalRewards}`)) {
-          setConfettiKey((k) => k + 1);
+          setRedeemSwapKey((k) => k + 1);
+          setShowRedeemSwap(true);
+        } else {
+          setResetAnimKey((k) => k + 1);
         }
       }
     } catch (err) {
@@ -183,11 +188,32 @@ export default function StaffAction() {
     setStamperKey((k) => k + 1);
   }, [card]);
 
+  const handleTestReward = useCallback(() => {
+    if (!card) return;
+    setRedeemSwapKey((k) => k + 1);
+    setShowRedeemSwap(true);
+  }, [card]);
+
+  const handleRedeemSwapComplete = useCallback(() => {
+    setShowRedeemSwap(false);
+    setResetAnimKey((k) => k + 1);
+  }, []);
+
   const circles = Array.from({ length: card.stampsNeeded }, (_, idx) => idx < card.stamps);
   const cafeInitials = getCafeInitials(card.cafeName);
 
   return (
     <main className="page page-center">
+      {showRedeemSwap && (
+        <RedeemEnvelopeSwap
+          key={redeemSwapKey}
+          cafeName={card.cafeName}
+          customerName={card.name}
+          stampsNeeded={card.stampsNeeded}
+          rewardText={card.rewardText}
+          onComplete={handleRedeemSwapComplete}
+        />
+      )}
       <StamperScene
         activeKey={stamperKey}
         targetEl={stamperTargetIdx !== null ? circleRefs.current[stamperTargetIdx] : null}
@@ -369,7 +395,7 @@ export default function StaffAction() {
           Max 1 stamp per card per hour. Double taps are safely ignored.
         </p>
       </div>
-      <DevToolbar onTestStamp={handleTestStamp} />
+      <DevToolbar onTestStamp={handleTestStamp} onTestReward={handleTestReward} />
     </main>
   );
 }

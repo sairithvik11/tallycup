@@ -1752,3 +1752,115 @@ h2 {
     animation: none !important;
   }
 }
+
+/* ===================================
+   Scene 3: Celebration & Redeem Swap
+   =================================== */
+
+.env-card-stack {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+}
+
+.stamp-lit {
+  background: radial-gradient(circle at 38% 35%, #facc15 0%, #ea580c 100%) !important;
+  border-color: #ca8a04 !important;
+  color: #fff !important;
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.7) !important;
+}
+
+.celebrate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  cursor: pointer;
+  background: rgba(26, 16, 12, 0.34);
+}
+
+.celebrate-shine-track {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.celebrate-shine-beam {
+  position: absolute;
+  top: -20%;
+  left: 0;
+  width: 34vw;
+  min-width: 120px;
+  height: 140%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 240, 180, 0) 0%,
+    rgba(255, 224, 102, 0.55) 50%,
+    rgba(255, 240, 180, 0) 100%
+  );
+  transform: skewX(-22deg);
+  opacity: 0;
+}
+
+.celebrate-gift {
+  position: relative;
+  margin-bottom: -10px;
+  z-index: 2;
+  filter: drop-shadow(0 12px 18px rgba(31, 22, 18, 0.35));
+}
+
+.celebrate-gift-glow {
+  position: absolute;
+  inset: -14px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(254, 240, 138, 0.85) 0%, rgba(250, 204, 21, 0) 70%);
+  pointer-events: none;
+  z-index: -1;
+}
+
+.celebrate-ribbon {
+  position: relative;
+  width: min(360px, 92vw);
+  background: linear-gradient(135deg, #166534 0%, #15803d 50%, #166534 100%);
+  color: #fffef5;
+  border: 2.5px solid #facc15;
+  border-radius: 16px;
+  padding: 16px 20px;
+  text-align: center;
+  box-shadow: 0 14px 32px rgba(22, 101, 52, 0.42);
+  z-index: 3;
+}
+
+.celebrate-ribbon-kicker {
+  font-size: 1.28rem;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+.celebrate-ribbon-sub {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #fef08a;
+  margin-top: 2px;
+}
+
+.celebrate-skip {
+  position: fixed;
+  bottom: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(31, 22, 18, 0.65);
+  padding: 6px 14px;
+  border-radius: 999px;
+  pointer-events: none;
+}

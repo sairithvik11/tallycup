@@ -4,13 +4,14 @@ import gsap from 'gsap';
 import { apiRequest } from '../api.js';
 import { BrandBadge, LoadingScreen } from '../components/Brand.jsx';
 import { ConfettiBurst, shouldCelebrateOnce, triggerHaptic } from '../components/Effects.jsx';
-import EnvelopeIntro from '../components/EnvelopeIntro.jsx';
+import EnvelopeIntro, { RedeemEnvelopeSwap } from '../components/EnvelopeIntro.jsx';
 import DevToolbar from '../components/DevToolbar.jsx';
 import StamperScene, {
   RollingNumber,
   getCafeInitials,
   getStampTilt,
 } from '../components/StamperScene.jsx';
+import CelebrationScene from '../components/CelebrationScene.jsx';
 
 const POLL_INTERVAL_MS = 5000;
 
@@ -77,6 +78,12 @@ export default function CustomerCard() {
   const [displayStamps, setDisplayStamps] = useState(0);
   const pendingImpactRef = useRef(null);
 
+  // Scene 3: Celebration & Redeem Envelope Swap state
+  const [celebrateKey, setCelebrateKey] = useState(0);
+  const [qrVisible, setQrVisible] = useState(true);
+  const [showRedeemSwap, setShowRedeemSwap] = useState(false);
+  const [redeemSwapKey, setRedeemSwapKey] = useState(0);
+
   const loadCard = useCallback(
     async ({ silent = false, showRefreshing = false } = {}) => {
       if (inFlightRef.current) return;
@@ -99,14 +106,16 @@ export default function CustomerCard() {
         // Only animate real state changes — never on first load or unchanged refetch
         if (prev) {
           if (nextCard.totalRewards > prev.totalRewards) {
-            setResetAnimKey((k) => k + 1);
             setJustStampedIdx(null);
             setDisplayStamps(nextCard.stamps);
+            if (shouldCelebrateOnce(`${token}_redeem_${nextCard.totalRewards}`)) {
+              setRedeemSwapKey((k) => k + 1);
+              setShowRedeemSwap(true);
+            } else {
+              setResetAnimKey((k) => k + 1);
+            }
             setToast('Reward redeemed! Fresh card started.');
             triggerHaptic([25, 40, 25]);
-            if (shouldCelebrateOnce(`${token}_redeem_${nextCard.totalRewards}`)) {
-              setConfettiKey((k) => k + 1);
-            }
           } else if (nextCard.stamps > prev.stamps) {
             const stampedIndex = Math.min(nextCard.stamps, nextCard.stampsNeeded) - 1;
             const eventKey = `${token}_stamp_${nextCard.totalVisits}_${nextCard.stamps}`;
@@ -243,7 +252,8 @@ export default function CustomerCard() {
       !p.isDevPreview &&
       shouldCelebrateOnce(`${token}_full_${p.totalVisits}_${p.totalRewards}`)
     ) {
-      setConfettiKey((k) => k + 1);
+      setQrVisible(false);
+      setTimeout(() => setCelebrateKey((k) => k + 1), 650);
     }
   }, [token]);
 
@@ -252,9 +262,24 @@ export default function CustomerCard() {
     setStamperTargetIdx(null);
   }, []);
 
+  const handleCelebrateShine = useCallback(() => {
+    setQrVisible(true);
+  }, []);
+
+  const handleCelebrateComplete = useCallback(() => {
+    setCelebrateKey(0);
+    setQrVisible(true);
+  }, []);
+
+  const handleRedeemSwapComplete = useCallback(() => {
+    setShowRedeemSwap(false);
+    setResetAnimKey((k) => k + 1);
+    setQrVisible(true);
+  }, []);
+
   // Dev-only preview: animates the stamper onto the next circle without touching the API
   const handleTestStamp = useCallback(() => {
-    if (!card || showEnvelope) return;
+    if (!card || showEnvelope || celebrateKey || showRedeemSwap) return;
     const targetIdx =
       displayStamps < card.stampsNeeded ? displayStamps : card.stampsNeeded - 1;
     if (displayStamps >= card.stampsNeeded) {
@@ -268,7 +293,15 @@ export default function CustomerCard() {
     };
     setStamperTargetIdx(targetIdx);
     setStamperKey((k) => k + 1);
-  }, [card, showEnvelope, displayStamps]);
+  }, [card, showEnvelope, celebrateKey, showRedeemSwap, displayStamps]);
+
+  // Dev-only preview: fills visually and plays full Scene 3 Celebration
+  const handleTestReward = useCallback(() => {
+    if (!card || showEnvelope || showRedeemSwap) return;
+    setDisplayStamps(card.stampsNeeded);
+    setQrVisible(false);
+    setCelebrateKey((k) => k + 1);
+  }, [card, showEnvelope, showRedeemSwap]);
 
   useEffect(() => {
     loadCard();
@@ -352,6 +385,24 @@ export default function CustomerCard() {
           onComplete={handleEnvelopeComplete}
         />
       )}
+      {showRedeemSwap && (
+        <RedeemEnvelopeSwap
+          key={redeemSwapKey}
+          cafeName={card.cafeName}
+          customerName={card.name}
+          stampsNeeded={card.stampsNeeded}
+          rewardText={card.rewardText}
+          onComplete={handleRedeemSwapComplete}
+        />
+      )}
+      <CelebrationScene
+        activeKey={celebrateKey}
+        cardEl={cardPanelRef.current}
+        circleEls={circleRefs.current}
+        rewardText={card.rewardText}
+        onShineStart={handleCelebrateShine}
+        onComplete={handleCelebrateComplete}
+      />
       <StamperScene
         activeKey={stamperKey}
         targetEl={stamperTargetIdx !== null ? circleRefs.current[stamperTargetIdx] : null}
@@ -440,7 +491,14 @@ export default function CustomerCard() {
           <RollingNumber value={shownStamps} /> / {card.stampsNeeded} stamps collected
         </p>
 
-        <div className="card-qr-box">
+        <div
+          className="card-qr-box"
+          style={{
+            opacity: qrVisible ? 1 : 0,
+            transform: qrVisible ? 'scale(1)' : 'scale(0.92)',
+            transition: 'opacity 320ms ease, transform 320ms ease',
+          }}
+        >
           <img
             src={card.qrDataUrl}
             alt={`Stamp QR code for ${card.name}`}
@@ -471,6 +529,7 @@ export default function CustomerCard() {
       <DevToolbar
         onReplayEnvelope={handleReplayEnvelope}
         onTestStamp={handleTestStamp}
+        onTestReward={handleTestReward}
       />
     </main>
   );

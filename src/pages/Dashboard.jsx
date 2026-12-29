@@ -18,7 +18,9 @@ export default function Dashboard() {
   const [staffSaving, setStaffSaving] = useState(false);
   const [staffMsg, setStaffMsg] = useState('');
   const [staffError, setStaffError] = useState('');
+  const [staffErrorKey, setStaffErrorKey] = useState(0);
   const [staffLinkCopy, setStaffLinkCopy] = useState('idle');
+  const [printStatus, setPrintStatus] = useState('idle'); // idle | printing
   const [qr, setQr] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -32,6 +34,7 @@ export default function Dashboard() {
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
   const [saveError, setSaveError] = useState('');
+  const [saveErrorKey, setSaveErrorKey] = useState(0);
   const [copyStatus, setCopyStatus] = useState('idle'); // idle | copied | failed
 
   async function loadDashboard() {
@@ -116,6 +119,7 @@ export default function Dashboard() {
       );
     } catch (err) {
       setSaveError(err.message || 'Could not save settings.');
+      setSaveErrorKey((k) => k + 1);
     } finally {
       setSaving(false);
     }
@@ -137,6 +141,7 @@ export default function Dashboard() {
       setStaffMsg(`Staff login created for ${data.staff.name} (${data.staff.username}).`);
     } catch (err) {
       setStaffError(err.message || 'Could not create staff login.');
+      setStaffErrorKey((k) => k + 1);
     } finally {
       setStaffSaving(false);
     }
@@ -153,7 +158,14 @@ export default function Dashboard() {
       setStaffMsg(`Removed staff login for ${member.name}.`);
     } catch (err) {
       setStaffError(err.message || 'Could not remove staff account.');
+      setStaffErrorKey((k) => k + 1);
     }
+  }
+
+  function handlePrintPoster() {
+    setPrintStatus('printing');
+    window.print();
+    setTimeout(() => setPrintStatus('idle'), 900);
   }
 
   async function handleCopyStaffLink() {
@@ -181,7 +193,7 @@ export default function Dashboard() {
   }
 
   if (loading) {
-    return <LoadingScreen message="Loading your cafe dashboard..." />;
+    return <LoadingScreen variant="dashboard" message="Loading your cafe dashboard..." />;
   }
 
   if (loadError) {
@@ -235,49 +247,54 @@ export default function Dashboard() {
           </div>
         </section>
 
-        {showCustomers && (
-          <section className="panel panel-expand no-print" aria-label="Customer list">
-            <h2>Customers ({customers.length})</h2>
-            {customers.length === 0 ? (
-              <p className="muted small-mb">No customers have joined yet.</p>
-            ) : (
-              <div className="list-table-wrap">
-                <table className="list-table">
-                  <thead>
-                    <tr>
-                      <th>Name</th>
-                      <th>Phone</th>
-                      <th>Stamps</th>
-                      <th>Visits</th>
-                      <th>Rewards</th>
-                      <th>Last Visit</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {customers.map((c) => (
-                      <tr key={c.id}>
-                        <td>
-                          <strong>{c.name}</strong>
-                        </td>
-                        <td>{c.phone}</td>
-                        <td>
-                          {Math.min(c.stamps, cafe.stampsNeeded)} / {cafe.stampsNeeded}
-                        </td>
-                        <td>{c.totalVisits}</td>
-                        <td>{c.totalRewards}</td>
-                        <td>
-                          {c.lastStampedAt
-                            ? new Date(c.lastStampedAt).toLocaleDateString()
-                            : 'Not stamped yet'}
-                        </td>
+        <div
+          className={`collapsible no-print ${showCustomers ? 'collapsible-open' : ''}`}
+          aria-hidden={!showCustomers}
+        >
+          <div className="collapsible-inner">
+            <section className="panel" aria-label="Customer list">
+              <h2>Customers ({customers.length})</h2>
+              {customers.length === 0 ? (
+                <p className="muted small-mb">No customers have joined yet.</p>
+              ) : (
+                <div className="list-table-wrap">
+                  <table className="list-table">
+                    <thead>
+                      <tr>
+                        <th>Name</th>
+                        <th>Phone</th>
+                        <th>Stamps</th>
+                        <th>Visits</th>
+                        <th>Rewards</th>
+                        <th>Last Visit</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-        )}
+                    </thead>
+                    <tbody>
+                      {customers.map((c) => (
+                        <tr key={c.id}>
+                          <td>
+                            <strong>{c.name}</strong>
+                          </td>
+                          <td>{c.phone}</td>
+                          <td>
+                            {Math.min(c.stamps, cafe.stampsNeeded)} / {cafe.stampsNeeded}
+                          </td>
+                          <td>{c.totalVisits}</td>
+                          <td>{c.totalRewards}</td>
+                          <td>
+                            {c.lastStampedAt
+                              ? new Date(c.lastStampedAt).toLocaleDateString()
+                              : 'Not stamped yet'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
 
         <section className="panel no-print" aria-label="Staff list">
           <h2>Staff Activity</h2>
@@ -347,10 +364,10 @@ export default function Dashboard() {
             <div className="button-row no-print">
               <button
                 type="button"
-                className="btn btn-primary"
-                onClick={() => window.print()}
+                className={`btn btn-primary ${printStatus === 'printing' ? 'btn-pop' : ''}`}
+                onClick={handlePrintPoster}
               >
-                Print QR Poster
+                {printStatus === 'printing' ? 'Opening print...' : 'Print QR Poster'}
               </button>
               <button
                 type="button"
@@ -382,11 +399,11 @@ export default function Dashboard() {
               </div>
               <button
                 type="button"
-                className="btn btn-secondary btn-compact"
+                className={`btn btn-secondary btn-compact ${staffLinkCopy === 'copied' ? 'btn-pop' : ''}`}
                 onClick={handleCopyStaffLink}
               >
                 {staffLinkCopy === 'copied'
-                  ? 'Copied!'
+                  ? '✓ Copied!'
                   : staffLinkCopy === 'failed'
                     ? 'Copy manually'
                     : 'Copy Link'}
@@ -400,7 +417,7 @@ export default function Dashboard() {
             </div>
           )}
           {staffError && (
-            <div className="alert alert-error" role="alert">
+            <div key={staffErrorKey} className="alert alert-error" role="alert">
               {staffError}
             </div>
           )}
@@ -509,7 +526,7 @@ export default function Dashboard() {
             </div>
           )}
           {saveError && (
-            <div className="alert alert-error" role="alert">
+            <div key={saveErrorKey} className="alert alert-error" role="alert">
               {saveError}
             </div>
           )}

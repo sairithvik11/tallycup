@@ -16,6 +16,7 @@ export default function OwnerAuth({ mode }) {
     pin: '',
   });
   const [error, setError] = useState('');
+  const [errorKey, setErrorKey] = useState(0);
   const [submitting, setSubmitting] = useState(false);
 
   function update(field) {
@@ -47,6 +48,7 @@ export default function OwnerAuth({ mode }) {
       navigate('/dashboard', { replace: true });
     } catch (err) {
       setError(err.message || 'Could not complete request.');
+      setErrorKey((k) => k + 1);
     } finally {
       setSubmitting(false);
     }
@@ -70,7 +72,7 @@ export default function OwnerAuth({ mode }) {
         </p>
 
         {error && (
-          <div className="alert alert-error" role="alert">
+          <div key={errorKey} className="alert alert-error" role="alert">
             {error}
           </div>
         )}

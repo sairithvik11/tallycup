@@ -32,6 +32,7 @@ export default function JoinCard() {
   const [phone, setPhone] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  const [errorKey, setErrorKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -69,6 +70,7 @@ export default function JoinCard() {
       navigate(`/card/${data.card.cardToken}`, { replace: true });
     } catch (err) {
       setFormError(err.message || 'Could not create your stamp card.');
+      setErrorKey((k) => k + 1);
     } finally {
       setSubmitting(false);
     }
@@ -115,7 +117,7 @@ export default function JoinCard() {
         )}
 
         {formError && (
-          <div className="alert alert-error" role="alert">
+          <div key={errorKey} className="alert alert-error" role="alert">
             {formError}
           </div>
         )}

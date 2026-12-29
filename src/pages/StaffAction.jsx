@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { apiRequest } from '../api.js';
 import { BrandBadge, LoadingScreen } from '../components/Brand.jsx';
-import { ConfettiBurst, triggerHaptic } from '../components/Effects.jsx';
+import { ConfettiBurst, shouldCelebrateOnce, triggerHaptic } from '../components/Effects.jsx';
 
 export default function StaffAction() {
   const { token } = useParams();
@@ -23,15 +23,24 @@ export default function StaffAction() {
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [actionError, setActionError] = useState('');
+  const [errorKey, setErrorKey] = useState(0);
   const [justStampedIdx, setJustStampedIdx] = useState(null);
   const [resetAnimKey, setResetAnimKey] = useState(0);
   const [confettiKey, setConfettiKey] = useState(0);
+  const [introWaveDone, setIntroWaveDone] = useState(false);
 
   useEffect(() => {
     if (justStampedIdx === null) return undefined;
-    const timer = setTimeout(() => setJustStampedIdx(null), 900);
+    const timer = setTimeout(() => setJustStampedIdx(null), 550);
     return () => clearTimeout(timer);
   }, [justStampedIdx]);
+
+  useEffect(() => {
+    if (!card || introWaveDone) return undefined;
+    const totalMs = Math.min(card.stampsNeeded, 10) * 40 + 480;
+    const timer = setTimeout(() => setIntroWaveDone(true), totalMs);
+    return () => clearTimeout(timer);
+  }, [card, introWaveDone]);
 
   const loadCard = useCallback(async () => {
     setLoading(true);
@@ -67,6 +76,8 @@ export default function StaffAction() {
 
     if (!staffSession && !/^\d{6}$/.test(pin)) {
       setActionError('Please enter the 6-digit staff PIN.');
+      setErrorKey((k) => k + 1);
+      triggerHaptic([35, 25, 35]);
       return;
     }
 
@@ -103,19 +114,25 @@ export default function StaffAction() {
       if (action === 'stamp') {
         const stampedIndex = Math.min(data.card.stamps, data.card.stampsNeeded) - 1;
         setJustStampedIdx(stampedIndex);
-        triggerHaptic(35);
-        if (data.card.isFull) {
+        triggerHaptic(30);
+        if (
+          data.card.isFull &&
+          shouldCelebrateOnce(`staff_${token}_full_${data.card.totalVisits}_${data.card.totalRewards}`)
+        ) {
           setConfettiKey((k) => k + 1);
         }
       } else if (action === 'redeem') {
         setJustStampedIdx(null);
         setResetAnimKey((k) => k + 1);
-        setConfettiKey((k) => k + 1);
-        triggerHaptic([30, 50, 30]);
+        triggerHaptic([25, 40, 25]);
+        if (shouldCelebrateOnce(`staff_${token}_redeem_${data.card.totalRewards}`)) {
+          setConfettiKey((k) => k + 1);
+        }
       }
     } catch (err) {
       setActionError(err.message || 'Could not complete action.');
-      triggerHaptic([40, 30, 40]);
+      setErrorKey((k) => k + 1);
+      triggerHaptic([35, 25, 35]);
       if (err.data?.card) {
         setCard(err.data.card);
       }
@@ -125,7 +142,7 @@ export default function StaffAction() {
   }
 
   if (loading) {
-    return <LoadingScreen brand="TallyCup Staff" message="Loading customer card..." />;
+    return <LoadingScreen brand="TallyCup Staff" variant="card" message="Loading customer card..." />;
   }
 
   if (loadError || !card) {
@@ -183,7 +200,13 @@ export default function StaffAction() {
             const cls = [
               'stamp-circle',
               filled ? 'stamp-filled' : '',
-              isNew ? 'stamp-thump' : resetAnimKey > 0 ? 'stamp-reset' : 'stamp-enter',
+              isNew
+                ? 'stamp-thump'
+                : resetAnimKey > 0
+                  ? 'stamp-reset'
+                  : !introWaveDone
+                    ? 'stamp-enter'
+                    : '',
             ]
               .filter(Boolean)
               .join(' ');
@@ -201,7 +224,7 @@ export default function StaffAction() {
           </div>
         )}
         {actionError && (
-          <div className="alert alert-error" role="alert">
+          <div key={errorKey} className="alert alert-error" role="alert">
             {actionError}
           </div>
         )}

@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { apiRequest } from '../api.js';
 import { BrandBadge, LoadingScreen } from '../components/Brand.jsx';
-import { ConfettiBurst, triggerHaptic } from '../components/Effects.jsx';
+import { ConfettiBurst, shouldCelebrateOnce, triggerHaptic } from '../components/Effects.jsx';
+
+const POLL_INTERVAL_MS = 5000;
 
 function saveToken(slug, token) {
   if (!slug || !token) return;
@@ -25,47 +27,62 @@ export default function CustomerCard() {
   const [resetAnimKey, setResetAnimKey] = useState(0);
   const [confettiKey, setConfettiKey] = useState(0);
   const prevCardRef = useRef(null);
+  const inFlightRef = useRef(false);
+  const [introWaveDone, setIntroWaveDone] = useState(false);
 
   const loadCard = useCallback(
-    async ({ silent = false } = {}) => {
-      if (silent) {
+    async ({ silent = false, showRefreshing = false } = {}) => {
+      if (inFlightRef.current) return;
+      inFlightRef.current = true;
+
+      if (showRefreshing) {
         setRefreshing(true);
-      } else {
+      } else if (!silent) {
         setLoading(true);
       }
-      setError('');
+      if (!silent) {
+        setError('');
+      }
 
       try {
         const data = await apiRequest(`/api/cards/${encodeURIComponent(token)}`);
         const nextCard = data.card;
         const prev = prevCardRef.current;
 
+        // Only animate real state changes — never on first load or unchanged refetch
         if (prev) {
           if (nextCard.totalRewards > prev.totalRewards) {
             setResetAnimKey((k) => k + 1);
-            setConfettiKey((k) => k + 1);
             setJustStampedIdx(null);
             setToast('Reward redeemed! Fresh card started.');
-            triggerHaptic([30, 50, 30]);
+            triggerHaptic([25, 40, 25]);
+            if (shouldCelebrateOnce(`${token}_redeem_${nextCard.totalRewards}`)) {
+              setConfettiKey((k) => k + 1);
+            }
           } else if (nextCard.stamps > prev.stamps) {
             const stampedIndex = Math.min(nextCard.stamps, nextCard.stampsNeeded) - 1;
             setJustStampedIdx(stampedIndex);
             setToast(nextCard.isFull ? 'Card full! Reward ready!' : 'New stamp added!');
-            triggerHaptic(35);
-            if (nextCard.isFull) {
+            triggerHaptic(30);
+            if (
+              !prev.isFull &&
+              nextCard.isFull &&
+              shouldCelebrateOnce(`${token}_full_${nextCard.totalVisits}_${nextCard.totalRewards}`)
+            ) {
               setConfettiKey((k) => k + 1);
             }
           }
-        } else if (nextCard.isFull) {
-          setConfettiKey((k) => k + 1);
         }
 
         prevCardRef.current = nextCard;
         setCard(nextCard);
         saveToken(nextCard.cafeSlug, nextCard.cardToken);
       } catch (err) {
-        setError(err.message || 'Could not load your stamp card.');
+        if (!silent) {
+          setError(err.message || 'Could not load your stamp card.');
+        }
       } finally {
+        inFlightRef.current = false;
         setLoading(false);
         setRefreshing(false);
       }
@@ -75,33 +92,67 @@ export default function CustomerCard() {
 
   useEffect(() => {
     if (!toast) return undefined;
-    const timer = setTimeout(() => setToast(''), 3200);
+    const timer = setTimeout(() => setToast(''), 3000);
     return () => clearTimeout(timer);
   }, [toast]);
 
   useEffect(() => {
     if (justStampedIdx === null) return undefined;
-    const timer = setTimeout(() => setJustStampedIdx(null), 900);
+    const timer = setTimeout(() => setJustStampedIdx(null), 550);
     return () => clearTimeout(timer);
   }, [justStampedIdx]);
+
+  useEffect(() => {
+    if (!card || introWaveDone) return undefined;
+    const totalMs = Math.min(card.stampsNeeded, 10) * 40 + 480;
+    const timer = setTimeout(() => setIntroWaveDone(true), totalMs);
+    return () => clearTimeout(timer);
+  }, [card, introWaveDone]);
 
   useEffect(() => {
     loadCard();
   }, [loadCard]);
 
-  // Auto-refresh when the customer returns to this tab after staff stamps their card
+  // Light visibility-aware polling so customer sees new stamps without reloading
   useEffect(() => {
-    function handleVisibility() {
-      if (document.visibilityState === 'visible') {
-        loadCard({ silent: true });
+    let intervalId = null;
+
+    function stopPolling() {
+      if (intervalId !== null) {
+        clearInterval(intervalId);
+        intervalId = null;
       }
     }
+
+    function startPolling() {
+      stopPolling();
+      if (document.visibilityState !== 'visible') return;
+      intervalId = setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          loadCard({ silent: true, showRefreshing: false });
+        }
+      }, POLL_INTERVAL_MS);
+    }
+
+    function handleVisibility() {
+      if (document.visibilityState === 'visible') {
+        loadCard({ silent: true, showRefreshing: false });
+        startPolling();
+      } else {
+        stopPolling();
+      }
+    }
+
+    startPolling();
     document.addEventListener('visibilitychange', handleVisibility);
-    return () => document.removeEventListener('visibilitychange', handleVisibility);
+    return () => {
+      stopPolling();
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [loadCard]);
 
   if (loading) {
-    return <LoadingScreen message="Loading your stamp card..." />;
+    return <LoadingScreen variant="card" message="Loading your stamp card..." />;
   }
 
   if (error || !card) {
@@ -123,14 +174,14 @@ export default function CustomerCard() {
 
   return (
     <main className="page page-center">
+      {toast && (
+        <div className="stamp-toast" role="status" aria-live="polite">
+          {toast}
+        </div>
+      )}
       <div className="panel panel-narrow center-text panel-animate">
         <ConfettiBurst activeKey={confettiKey} />
         <BrandBadge />
-        {toast && (
-          <div className="stamp-toast" role="status" aria-live="polite">
-            {toast}
-          </div>
-        )}
         <h1>{card.cafeName}</h1>
         <p className="card-owner">
           Hi, <strong>{card.name}</strong> <span className="muted-inline">({card.phoneMasked})</span>
@@ -166,7 +217,13 @@ export default function CustomerCard() {
             const cls = [
               'stamp-circle',
               filled ? 'stamp-filled' : '',
-              isNew ? 'stamp-thump' : resetAnimKey > 0 ? 'stamp-reset' : 'stamp-enter',
+              isNew
+                ? 'stamp-thump'
+                : resetAnimKey > 0
+                  ? 'stamp-reset'
+                  : !introWaveDone
+                    ? 'stamp-enter'
+                    : '',
             ]
               .filter(Boolean)
               .join(' ');
@@ -199,7 +256,7 @@ export default function CustomerCard() {
         <button
           type="button"
           className="btn btn-secondary btn-full"
-          onClick={() => loadCard({ silent: true })}
+          onClick={() => loadCard({ silent: true, showRefreshing: true })}
           disabled={refreshing}
         >
           {refreshing ? 'Refreshing...' : 'Refresh Card'}

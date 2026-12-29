@@ -21,17 +21,71 @@ export function BrandBadge({ label = 'TallyCup' }) {
   );
 }
 
-export function LoadingScreen({ brand = 'TallyCup', message = 'Loading...' }) {
+export function LoadingScreen({
+  brand = 'TallyCup',
+  message = 'Loading...',
+  variant = 'default',
+}) {
+  if (variant === 'dashboard') {
+    return (
+      <main className="page" role="status" aria-live="polite" aria-label={message}>
+        <div className="dashboard-wrap">
+          <div className="dash-header">
+            <div style={{ flex: 1 }}>
+              <BrandBadge label={brand} />
+              <div className="skeleton-bar skeleton-heading" />
+              <div className="skeleton-bar skeleton-sub" />
+            </div>
+          </div>
+          <div className="stats-grid" aria-hidden="true">
+            <div className="stat-card"><div className="skeleton-bar skeleton-stat" /></div>
+            <div className="stat-card"><div className="skeleton-bar skeleton-stat" /></div>
+            <div className="stat-card"><div className="skeleton-bar skeleton-stat" /></div>
+          </div>
+          <div className="panel" aria-hidden="true">
+            <div className="skeleton-stack">
+              <div className="skeleton-bar skeleton-title" />
+              <div className="skeleton-bar skeleton-qr" />
+              <div className="skeleton-bar skeleton-line" />
+            </div>
+          </div>
+          <p className="muted center-text small-mb">{message}</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (variant === 'card') {
+    return (
+      <main className="page page-center" role="status" aria-live="polite" aria-label={message}>
+        <div className="panel panel-narrow center-text">
+          <BrandBadge label={brand} />
+          <div className="skeleton-stack" aria-hidden="true">
+            <div className="skeleton-bar skeleton-title" />
+            <div className="skeleton-bar skeleton-line" />
+            <div className="skeleton-bar skeleton-card" />
+            <div className="skeleton-circles">
+              {Array.from({ length: 5 }, (_, i) => (
+                <div key={i} className="skeleton-bar skeleton-dot" />
+              ))}
+            </div>
+            <div className="skeleton-bar skeleton-qr" />
+          </div>
+          <p className="muted small-mb">{message}</p>
+        </div>
+      </main>
+    );
+  }
+
   return (
-    <main className="page page-center">
-      <div className="panel panel-narrow center-text panel-animate" role="status" aria-live="polite">
+    <main className="page page-center" role="status" aria-live="polite" aria-label={message}>
+      <div className="panel panel-narrow center-text">
         <BrandBadge label={brand} />
         <div className="skeleton-stack" aria-hidden="true">
           <div className="skeleton-bar skeleton-title" />
           <div className="skeleton-bar skeleton-line" />
           <div className="skeleton-bar skeleton-card" />
         </div>
-        <div className="spinner" aria-hidden="true" />
         <p className="muted small-mb">{message}</p>
       </div>
     </main>

@@ -21,7 +21,7 @@ export function ConfettiBurst({ activeKey }) {
   useEffect(() => {
     if (!activeKey) return undefined;
     setShow(true);
-    const timer = setTimeout(() => setShow(false), 1150);
+    const timer = setTimeout(() => setShow(false), 950);
     return () => clearTimeout(timer);
   }, [activeKey]);
 
@@ -46,6 +46,20 @@ export function ConfettiBurst({ activeKey }) {
       ))}
     </div>
   );
+}
+
+export function shouldCelebrateOnce(eventKey) {
+  if (!eventKey) return false;
+  try {
+    const key = `tc_celebrate_${eventKey}`;
+    if (window.sessionStorage.getItem(key) === '1') {
+      return false;
+    }
+    window.sessionStorage.setItem(key, '1');
+    return true;
+  } catch {
+    return true;
+  }
 }
 
 export function CountUp({ value, duration = 450 }) {

@@ -24,8 +24,13 @@ export function BrandBadge({ label = 'TallyCup' }) {
 export function LoadingScreen({ brand = 'TallyCup', message = 'Loading...' }) {
   return (
     <main className="page page-center">
-      <div className="panel panel-narrow center-text" role="status" aria-live="polite">
+      <div className="panel panel-narrow center-text panel-animate" role="status" aria-live="polite">
         <BrandBadge label={brand} />
+        <div className="skeleton-stack" aria-hidden="true">
+          <div className="skeleton-bar skeleton-title" />
+          <div className="skeleton-bar skeleton-line" />
+          <div className="skeleton-bar skeleton-card" />
+        </div>
         <div className="spinner" aria-hidden="true" />
         <p className="muted small-mb">{message}</p>
       </div>

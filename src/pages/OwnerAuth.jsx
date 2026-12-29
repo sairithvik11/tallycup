@@ -54,7 +54,7 @@ export default function OwnerAuth({ mode }) {
 
   return (
     <main className="page page-center">
-      <div className="panel panel-narrow">
+      <div className="panel panel-narrow panel-animate">
         <div className="panel-top">
           <Link to="/" className="brand-link">
             <BrandMark />

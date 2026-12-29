@@ -95,7 +95,7 @@ export default function JoinCard() {
 
   return (
     <main className="page page-center">
-      <div className="panel panel-narrow">
+      <div className="panel panel-narrow panel-animate">
         <div className="center-text">
           <BrandBadge label="TallyCup Stamp Card" />
           <h1>{cafe.name}</h1>

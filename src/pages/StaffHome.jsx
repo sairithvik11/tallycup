@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { apiRequest } from '../api.js';
 import { BrandBadge, LoadingScreen } from '../components/Brand.jsx';
+import { CountUp } from '../components/Effects.jsx';
 
 export default function StaffHome() {
   const navigate = useNavigate();
@@ -63,7 +64,7 @@ export default function StaffHome() {
 
   return (
     <main className="page page-center">
-      <div className="panel panel-narrow center-text">
+      <div className="panel panel-narrow center-text panel-animate">
         <BrandBadge label="TallyCup Staff" />
         <h1>Hi, {staff.name}</h1>
         <p className="muted">
@@ -72,15 +73,15 @@ export default function StaffHome() {
 
         <section className="stats-grid" aria-label="Your activity counts">
           <div className="stat-card">
-            <div className="stat-value">{stats.stampsMarked}</div>
+            <div className="stat-value"><CountUp value={stats.stampsMarked} /></div>
             <div className="stat-label">Stamps</div>
           </div>
           <div className="stat-card">
-            <div className="stat-value">{stats.rewardsRedeemed}</div>
+            <div className="stat-value"><CountUp value={stats.rewardsRedeemed} /></div>
             <div className="stat-label">Rewards</div>
           </div>
           <div className="stat-card">
-            <div className="stat-value">{stats.totalMarked}</div>
+            <div className="stat-value"><CountUp value={stats.totalMarked} /></div>
             <div className="stat-label">Total</div>
           </div>
         </section>

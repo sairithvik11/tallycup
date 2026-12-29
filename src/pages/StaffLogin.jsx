@@ -90,7 +90,7 @@ export default function StaffLogin() {
 
   return (
     <main className="page page-center">
-      <div className="panel panel-narrow">
+      <div className="panel panel-narrow panel-animate">
         <div className="center-text">
           <BrandBadge label="TallyCup Staff" />
           <h1>Staff Log In</h1>

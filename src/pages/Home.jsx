@@ -26,23 +26,23 @@ export default function Home() {
 
   return (
     <main className="page page-center">
-      <div className="panel panel-narrow center-text">
+      <div className="panel panel-narrow center-text panel-animate">
         <BrandBadge />
         <h1>Digital stamp cards, without paper or apps.</h1>
         <p className="muted">
           Set up your cafe reward in 1 minute and print one QR code for your counter.
         </p>
 
-        <ol className="feature-list">
-          <li>
+        <ol className="feature-list stagger-list">
+          <li style={{ '--i': 0 }}>
             <span className="step-dot">1</span>
             <span>Customer scans your counter QR to join</span>
           </li>
-          <li>
+          <li style={{ '--i': 1 }}>
             <span className="step-dot">2</span>
             <span>Staff scans their card and enters the PIN</span>
           </li>
-          <li>
+          <li style={{ '--i': 2 }}>
             <span className="step-dot">3</span>
             <span>Full card redeems and resets to zero</span>
           </li>

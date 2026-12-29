@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { apiRequest } from '../api.js';
 import { BrandBadge, LoadingScreen } from '../components/Brand.jsx';
+import { ConfettiBurst, triggerHaptic } from '../components/Effects.jsx';
 
 export default function StaffAction() {
   const { token } = useParams();
@@ -22,6 +23,15 @@ export default function StaffAction() {
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [actionError, setActionError] = useState('');
+  const [justStampedIdx, setJustStampedIdx] = useState(null);
+  const [resetAnimKey, setResetAnimKey] = useState(0);
+  const [confettiKey, setConfettiKey] = useState(0);
+
+  useEffect(() => {
+    if (justStampedIdx === null) return undefined;
+    const timer = setTimeout(() => setJustStampedIdx(null), 900);
+    return () => clearTimeout(timer);
+  }, [justStampedIdx]);
 
   const loadCard = useCallback(async () => {
     setLoading(true);
@@ -89,8 +99,23 @@ export default function StaffAction() {
       setCard(data.card);
       setSuccessMsg(data.message || 'Done!');
       setPin('');
+
+      if (action === 'stamp') {
+        const stampedIndex = Math.min(data.card.stamps, data.card.stampsNeeded) - 1;
+        setJustStampedIdx(stampedIndex);
+        triggerHaptic(35);
+        if (data.card.isFull) {
+          setConfettiKey((k) => k + 1);
+        }
+      } else if (action === 'redeem') {
+        setJustStampedIdx(null);
+        setResetAnimKey((k) => k + 1);
+        setConfettiKey((k) => k + 1);
+        triggerHaptic([30, 50, 30]);
+      }
     } catch (err) {
       setActionError(err.message || 'Could not complete action.');
+      triggerHaptic([40, 30, 40]);
       if (err.data?.card) {
         setCard(err.data.card);
       }
@@ -122,7 +147,8 @@ export default function StaffAction() {
 
   return (
     <main className="page page-center">
-      <div className="panel panel-narrow center-text">
+      <div className="panel panel-narrow center-text panel-animate">
+        <ConfettiBurst activeKey={confettiKey} />
         <BrandBadge label="TallyCup Staff" />
         <h1>{card.cafeName}</h1>
         <p className="card-owner">
@@ -148,14 +174,25 @@ export default function StaffAction() {
         </div>
 
         <div
+          key={resetAnimKey}
           className={card.stampsNeeded <= 5 ? 'stamps-grid-compact' : 'stamps-grid'}
           aria-hidden="true"
         >
-          {circles.map((filled, idx) => (
-            <div key={idx} className={`stamp-circle ${filled ? 'stamp-filled' : ''}`}>
-              {filled ? '✓' : idx + 1}
-            </div>
-          ))}
+          {circles.map((filled, idx) => {
+            const isNew = justStampedIdx === idx && filled;
+            const cls = [
+              'stamp-circle',
+              filled ? 'stamp-filled' : '',
+              isNew ? 'stamp-thump' : resetAnimKey > 0 ? 'stamp-reset' : 'stamp-enter',
+            ]
+              .filter(Boolean)
+              .join(' ');
+            return (
+              <div key={idx} className={cls} style={{ '--i': idx }}>
+                {filled ? '✓' : idx + 1}
+              </div>
+            );
+          })}
         </div>
 
         {successMsg && (

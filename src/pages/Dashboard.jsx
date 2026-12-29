@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiRequest } from '../api.js';
 import { BrandBadge, LoadingScreen } from '../components/Brand.jsx';
+import { CountUp } from '../components/Effects.jsx';
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -220,22 +221,22 @@ export default function Dashboard() {
             onClick={() => setShowCustomers((prev) => !prev)}
             aria-expanded={showCustomers}
           >
-            <div className="stat-value">{stats.customers}</div>
+            <div className="stat-value"><CountUp value={stats.customers} /></div>
             <div className="stat-label">Customers</div>
             <div className="stat-sublabel">{showCustomers ? 'Hide details' : 'View details'}</div>
           </button>
           <div className="stat-card">
-            <div className="stat-value">{stats.visits}</div>
+            <div className="stat-value"><CountUp value={stats.visits} /></div>
             <div className="stat-label">Visits</div>
           </div>
           <div className="stat-card">
-            <div className="stat-value">{stats.rewards}</div>
+            <div className="stat-value"><CountUp value={stats.rewards} /></div>
             <div className="stat-label">Rewards</div>
           </div>
         </section>
 
         {showCustomers && (
-          <section className="panel no-print" aria-label="Customer list">
+          <section className="panel panel-expand no-print" aria-label="Customer list">
             <h2>Customers ({customers.length})</h2>
             {customers.length === 0 ? (
               <p className="muted small-mb">No customers have joined yet.</p>
@@ -323,7 +324,7 @@ export default function Dashboard() {
           </div>
         )}
 
-        <section className="panel print-poster" aria-label="Printable join QR code">
+        <section className="panel print-poster print-poster-live panel-animate" aria-label="Printable join QR code">
           <div className="qr-poster-inner">
             <BrandBadge label="TallyCup Stamp Card" />
             <h2 className="poster-cafe">{cafe.name}</h2>
@@ -336,7 +337,7 @@ export default function Dashboard() {
               <img
                 src={qr.qrDataUrl}
                 alt={`Join QR code for ${cafe.name}`}
-                className="qr-image"
+                className="qr-image qr-enter"
               />
             )}
 
@@ -351,9 +352,13 @@ export default function Dashboard() {
               >
                 Print QR Poster
               </button>
-              <button type="button" className="btn btn-secondary" onClick={handleCopyLink}>
+              <button
+                type="button"
+                className={`btn btn-secondary ${copyStatus === 'copied' ? 'btn-pop' : ''}`}
+                onClick={handleCopyLink}
+              >
                 {copyStatus === 'copied'
-                  ? 'Link Copied!'
+                  ? '✓ Link Copied!'
                   : copyStatus === 'failed'
                     ? 'Copy manually below'
                     : 'Copy Join Link'}

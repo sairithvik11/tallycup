@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { apiRequest } from '../api.js';
 import { BrandBadge, LoadingScreen } from '../components/Brand.jsx';
+import { ConfettiBurst, triggerHaptic } from '../components/Effects.jsx';
 
 function saveToken(slug, token) {
   if (!slug || !token) return;
@@ -19,6 +20,11 @@ export default function CustomerCard() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [toast, setToast] = useState('');
+  const [justStampedIdx, setJustStampedIdx] = useState(null);
+  const [resetAnimKey, setResetAnimKey] = useState(0);
+  const [confettiKey, setConfettiKey] = useState(0);
+  const prevCardRef = useRef(null);
 
   const loadCard = useCallback(
     async ({ silent = false } = {}) => {
@@ -31,8 +37,32 @@ export default function CustomerCard() {
 
       try {
         const data = await apiRequest(`/api/cards/${encodeURIComponent(token)}`);
-        setCard(data.card);
-        saveToken(data.card.cafeSlug, data.card.cardToken);
+        const nextCard = data.card;
+        const prev = prevCardRef.current;
+
+        if (prev) {
+          if (nextCard.totalRewards > prev.totalRewards) {
+            setResetAnimKey((k) => k + 1);
+            setConfettiKey((k) => k + 1);
+            setJustStampedIdx(null);
+            setToast('Reward redeemed! Fresh card started.');
+            triggerHaptic([30, 50, 30]);
+          } else if (nextCard.stamps > prev.stamps) {
+            const stampedIndex = Math.min(nextCard.stamps, nextCard.stampsNeeded) - 1;
+            setJustStampedIdx(stampedIndex);
+            setToast(nextCard.isFull ? 'Card full! Reward ready!' : 'New stamp added!');
+            triggerHaptic(35);
+            if (nextCard.isFull) {
+              setConfettiKey((k) => k + 1);
+            }
+          }
+        } else if (nextCard.isFull) {
+          setConfettiKey((k) => k + 1);
+        }
+
+        prevCardRef.current = nextCard;
+        setCard(nextCard);
+        saveToken(nextCard.cafeSlug, nextCard.cardToken);
       } catch (err) {
         setError(err.message || 'Could not load your stamp card.');
       } finally {
@@ -42,6 +72,18 @@ export default function CustomerCard() {
     },
     [token]
   );
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = setTimeout(() => setToast(''), 3200);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  useEffect(() => {
+    if (justStampedIdx === null) return undefined;
+    const timer = setTimeout(() => setJustStampedIdx(null), 900);
+    return () => clearTimeout(timer);
+  }, [justStampedIdx]);
 
   useEffect(() => {
     loadCard();
@@ -81,8 +123,14 @@ export default function CustomerCard() {
 
   return (
     <main className="page page-center">
-      <div className="panel panel-narrow center-text">
+      <div className="panel panel-narrow center-text panel-animate">
+        <ConfettiBurst activeKey={confettiKey} />
         <BrandBadge />
+        {toast && (
+          <div className="stamp-toast" role="status" aria-live="polite">
+            {toast}
+          </div>
+        )}
         <h1>{card.cafeName}</h1>
         <p className="card-owner">
           Hi, <strong>{card.name}</strong> <span className="muted-inline">({card.phoneMasked})</span>
@@ -109,18 +157,30 @@ export default function CustomerCard() {
         </div>
 
         <div
+          key={resetAnimKey}
           className={card.stampsNeeded <= 5 ? 'stamps-grid-compact' : 'stamps-grid'}
           aria-label={`${Math.min(card.stamps, card.stampsNeeded)} of ${card.stampsNeeded} stamps collected`}
         >
-          {circles.map((filled, idx) => (
-            <div
-              key={idx}
-              className={`stamp-circle ${filled ? 'stamp-filled' : ''}`}
-              aria-hidden="true"
-            >
-              {filled ? '✓' : idx + 1}
-            </div>
-          ))}
+          {circles.map((filled, idx) => {
+            const isNew = justStampedIdx === idx && filled;
+            const cls = [
+              'stamp-circle',
+              filled ? 'stamp-filled' : '',
+              isNew ? 'stamp-thump' : resetAnimKey > 0 ? 'stamp-reset' : 'stamp-enter',
+            ]
+              .filter(Boolean)
+              .join(' ');
+            return (
+              <div
+                key={idx}
+                className={cls}
+                style={{ '--i': idx }}
+                aria-hidden="true"
+              >
+                {filled ? '✓' : idx + 1}
+              </div>
+            );
+          })}
         </div>
 
         <p className="stamp-progress">
@@ -131,7 +191,7 @@ export default function CustomerCard() {
           <img
             src={card.qrDataUrl}
             alt={`Stamp QR code for ${card.name}`}
-            className="qr-image"
+            className="qr-image qr-enter"
           />
           <p className="poster-cta">Show this QR code to staff to earn a stamp</p>
         </div>

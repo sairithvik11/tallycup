@@ -6,6 +6,11 @@ import { BrandBadge, LoadingScreen } from '../components/Brand.jsx';
 import { ConfettiBurst, shouldCelebrateOnce, triggerHaptic } from '../components/Effects.jsx';
 import EnvelopeIntro from '../components/EnvelopeIntro.jsx';
 import DevToolbar from '../components/DevToolbar.jsx';
+import StamperScene, {
+  RollingNumber,
+  getCafeInitials,
+  getStampTilt,
+} from '../components/StamperScene.jsx';
 
 const POLL_INTERVAL_MS = 5000;
 
@@ -53,6 +58,7 @@ export default function CustomerCard() {
   const prevCardRef = useRef(null);
   const inFlightRef = useRef(false);
   const cardPanelRef = useRef(null);
+  const circleRefs = useRef([]);
   const [introWaveDone, setIntroWaveDone] = useState(false);
   const [waveKey, setWaveKey] = useState(0);
 
@@ -64,6 +70,12 @@ export default function CustomerCard() {
   const [envelopeKey, setEnvelopeKey] = useState(0);
   const [cardReady, setCardReady] = useState(false);
   const [cardSettled, setCardSettled] = useState(false);
+
+  // Scene 2: The Stamper state
+  const [stamperKey, setStamperKey] = useState(0);
+  const [stamperTargetIdx, setStamperTargetIdx] = useState(null);
+  const [displayStamps, setDisplayStamps] = useState(0);
+  const pendingImpactRef = useRef(null);
 
   const loadCard = useCallback(
     async ({ silent = false, showRefreshing = false } = {}) => {
@@ -89,6 +101,7 @@ export default function CustomerCard() {
           if (nextCard.totalRewards > prev.totalRewards) {
             setResetAnimKey((k) => k + 1);
             setJustStampedIdx(null);
+            setDisplayStamps(nextCard.stamps);
             setToast('Reward redeemed! Fresh card started.');
             triggerHaptic([25, 40, 25]);
             if (shouldCelebrateOnce(`${token}_redeem_${nextCard.totalRewards}`)) {
@@ -96,17 +109,26 @@ export default function CustomerCard() {
             }
           } else if (nextCard.stamps > prev.stamps) {
             const stampedIndex = Math.min(nextCard.stamps, nextCard.stampsNeeded) - 1;
-            setJustStampedIdx(stampedIndex);
-            setToast(nextCard.isFull ? 'Card full! Reward ready!' : 'New stamp added!');
-            triggerHaptic(30);
-            if (
-              !prev.isFull &&
-              nextCard.isFull &&
-              shouldCelebrateOnce(`${token}_full_${nextCard.totalVisits}_${nextCard.totalRewards}`)
-            ) {
-              setConfettiKey((k) => k + 1);
+            const eventKey = `${token}_stamp_${nextCard.totalVisits}_${nextCard.stamps}`;
+            if (shouldCelebrateOnce(eventKey)) {
+              // Hold visible count until the stamper physically impacts the circle
+              pendingImpactRef.current = {
+                newStamps: nextCard.stamps,
+                stampedIndex,
+                isFull: nextCard.isFull,
+                totalVisits: nextCard.totalVisits,
+                totalRewards: nextCard.totalRewards,
+              };
+              setStamperTargetIdx(stampedIndex);
+              setStamperKey((k) => k + 1);
+            } else {
+              setDisplayStamps(nextCard.stamps);
             }
+          } else if (nextCard.stamps !== prev.stamps) {
+            setDisplayStamps(nextCard.stamps);
           }
+        } else {
+          setDisplayStamps(nextCard.stamps);
         }
 
         prevCardRef.current = nextCard;
@@ -205,6 +227,49 @@ export default function CustomerCard() {
     setShowEnvelope(true);
   }, []);
 
+  const handleStamperImpact = useCallback(() => {
+    const p = pendingImpactRef.current;
+    if (!p) return;
+    pendingImpactRef.current = null;
+    if (!p.isDevPreview) {
+      setDisplayStamps(p.newStamps);
+    } else {
+      setDisplayStamps((curr) => Math.min(p.stampsNeeded, curr + 1));
+    }
+    setJustStampedIdx(p.stampedIndex);
+    setToast(p.isFull ? 'Card full! Reward ready!' : 'New stamp added!');
+    if (
+      p.isFull &&
+      !p.isDevPreview &&
+      shouldCelebrateOnce(`${token}_full_${p.totalVisits}_${p.totalRewards}`)
+    ) {
+      setConfettiKey((k) => k + 1);
+    }
+  }, [token]);
+
+  const handleStamperComplete = useCallback(() => {
+    setStamperKey(0);
+    setStamperTargetIdx(null);
+  }, []);
+
+  // Dev-only preview: animates the stamper onto the next circle without touching the API
+  const handleTestStamp = useCallback(() => {
+    if (!card || showEnvelope) return;
+    const targetIdx =
+      displayStamps < card.stampsNeeded ? displayStamps : card.stampsNeeded - 1;
+    if (displayStamps >= card.stampsNeeded) {
+      setDisplayStamps(Math.max(0, card.stampsNeeded - 1));
+    }
+    pendingImpactRef.current = {
+      isDevPreview: true,
+      stampedIndex: targetIdx,
+      stampsNeeded: card.stampsNeeded,
+      isFull: targetIdx + 1 >= card.stampsNeeded,
+    };
+    setStamperTargetIdx(targetIdx);
+    setStamperKey((k) => k + 1);
+  }, [card, showEnvelope, displayStamps]);
+
   useEffect(() => {
     loadCard();
   }, [loadCard]);
@@ -266,7 +331,11 @@ export default function CustomerCard() {
     );
   }
 
-  const circles = Array.from({ length: card.stampsNeeded }, (_, idx) => idx < card.stamps);
+  const shownStamps = Math.min(displayStamps, card.stampsNeeded);
+  const shownRemaining = Math.max(0, card.stampsNeeded - shownStamps);
+  const shownIsFull = shownStamps >= card.stampsNeeded;
+  const circles = Array.from({ length: card.stampsNeeded }, (_, idx) => idx < shownStamps);
+  const cafeInitials = getCafeInitials(card.cafeName);
 
   return (
     <main className="page page-center">
@@ -275,7 +344,7 @@ export default function CustomerCard() {
           key={envelopeKey}
           cafeName={card.cafeName}
           customerName={card.name}
-          stamps={card.stamps}
+          stamps={shownStamps}
           stampsNeeded={card.stampsNeeded}
           rewardText={card.rewardText}
           mode={envelopeMode}
@@ -283,6 +352,14 @@ export default function CustomerCard() {
           onComplete={handleEnvelopeComplete}
         />
       )}
+      <StamperScene
+        activeKey={stamperKey}
+        targetEl={stamperTargetIdx !== null ? circleRefs.current[stamperTargetIdx] : null}
+        cardEl={cardPanelRef.current}
+        cafeName={card.cafeName}
+        onImpact={handleStamperImpact}
+        onComplete={handleStamperComplete}
+      />
       {toast && (
         <div className="stamp-toast" role="status" aria-live="polite">
           {toast}
@@ -300,8 +377,8 @@ export default function CustomerCard() {
           Hi, <strong>{card.name}</strong> <span className="muted-inline">({card.phoneMasked})</span>
         </p>
 
-        <div className={`reward-banner ${card.isFull ? 'reward-banner-ready' : ''}`}>
-          {card.isFull ? (
+        <div className={`reward-banner ${shownIsFull ? 'reward-banner-ready' : ''}`}>
+          {shownIsFull ? (
             <>
               <div className="reward-banner-title">Reward ready!</div>
               <div>
@@ -311,7 +388,8 @@ export default function CustomerCard() {
           ) : (
             <>
               <div className="reward-banner-title">
-                {card.remaining} {card.remaining === 1 ? 'stamp' : 'stamps'} to go
+                <RollingNumber value={shownRemaining} />{' '}
+                {shownRemaining === 1 ? 'stamp' : 'stamps'} to go
               </div>
               <div>
                 Reward: <strong>{card.rewardText}</strong>
@@ -323,14 +401,14 @@ export default function CustomerCard() {
         <div
           key={`${resetAnimKey}-${waveKey}`}
           className={card.stampsNeeded <= 5 ? 'stamps-grid-compact' : 'stamps-grid'}
-          aria-label={`${Math.min(card.stamps, card.stampsNeeded)} of ${card.stampsNeeded} stamps collected`}
+          aria-label={`${shownStamps} of ${card.stampsNeeded} stamps collected`}
         >
           {circles.map((filled, idx) => {
             const isNew = justStampedIdx === idx && filled;
-            const isNext = !card.isFull && idx === card.stamps;
+            const isNext = !shownIsFull && idx === shownStamps;
             const cls = [
               'stamp-circle',
-              filled ? 'stamp-filled' : '',
+              filled ? 'stamp-filled stamp-ink' : '',
               isNext ? 'stamp-next' : '',
               isNew
                 ? 'stamp-thump'
@@ -345,18 +423,21 @@ export default function CustomerCard() {
             return (
               <div
                 key={idx}
+                ref={(el) => {
+                  circleRefs.current[idx] = el;
+                }}
                 className={cls}
-                style={{ '--i': idx }}
+                style={{ '--i': idx, '--stamp-rot': `${getStampTilt(idx)}deg` }}
                 aria-hidden="true"
               >
-                {filled ? '✓' : idx + 1}
+                {filled ? cafeInitials : idx + 1}
               </div>
             );
           })}
         </div>
 
         <p className="stamp-progress">
-          {Math.min(card.stamps, card.stampsNeeded)} / {card.stampsNeeded} stamps collected
+          <RollingNumber value={shownStamps} /> / {card.stampsNeeded} stamps collected
         </p>
 
         <div className="card-qr-box">
@@ -387,7 +468,10 @@ export default function CustomerCard() {
           Save or bookmark this page — this phone remembers your card automatically.
         </p>
       </div>
-      <DevToolbar onReplayEnvelope={handleReplayEnvelope} />
+      <DevToolbar
+        onReplayEnvelope={handleReplayEnvelope}
+        onTestStamp={handleTestStamp}
+      />
     </main>
   );
 }

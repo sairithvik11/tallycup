@@ -1,8 +1,14 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { apiRequest } from '../api.js';
 import { BrandBadge, LoadingScreen } from '../components/Brand.jsx';
 import { ConfettiBurst, shouldCelebrateOnce, triggerHaptic } from '../components/Effects.jsx';
+import StamperScene, {
+  RollingNumber,
+  getCafeInitials,
+  getStampTilt,
+} from '../components/StamperScene.jsx';
+import DevToolbar from '../components/DevToolbar.jsx';
 
 export default function StaffAction() {
   const { token } = useParams();
@@ -28,6 +34,10 @@ export default function StaffAction() {
   const [resetAnimKey, setResetAnimKey] = useState(0);
   const [confettiKey, setConfettiKey] = useState(0);
   const [introWaveDone, setIntroWaveDone] = useState(false);
+  const [stamperKey, setStamperKey] = useState(0);
+  const [stamperTargetIdx, setStamperTargetIdx] = useState(null);
+  const cardPanelRef = useRef(null);
+  const circleRefs = useRef([]);
 
   useEffect(() => {
     if (justStampedIdx === null) return undefined;
@@ -113,8 +123,9 @@ export default function StaffAction() {
 
       if (action === 'stamp') {
         const stampedIndex = Math.min(data.card.stamps, data.card.stampsNeeded) - 1;
+        setStamperTargetIdx(stampedIndex);
+        setStamperKey((k) => k + 1);
         setJustStampedIdx(stampedIndex);
-        triggerHaptic(30);
         if (
           data.card.isFull &&
           shouldCelebrateOnce(`staff_${token}_full_${data.card.totalVisits}_${data.card.totalRewards}`)
@@ -160,11 +171,32 @@ export default function StaffAction() {
     );
   }
 
+  const handleStamperComplete = useCallback(() => {
+    setStamperKey(0);
+    setStamperTargetIdx(null);
+  }, []);
+
+  const handleTestStamp = useCallback(() => {
+    if (!card) return;
+    const idx = Math.min(card.stamps, card.stampsNeeded - 1);
+    setStamperTargetIdx(idx);
+    setStamperKey((k) => k + 1);
+  }, [card]);
+
   const circles = Array.from({ length: card.stampsNeeded }, (_, idx) => idx < card.stamps);
+  const cafeInitials = getCafeInitials(card.cafeName);
 
   return (
     <main className="page page-center">
-      <div className="panel panel-narrow center-text panel-animate">
+      <StamperScene
+        activeKey={stamperKey}
+        targetEl={stamperTargetIdx !== null ? circleRefs.current[stamperTargetIdx] : null}
+        cardEl={cardPanelRef.current}
+        cafeName={card.cafeName}
+        compact
+        onComplete={handleStamperComplete}
+      />
+      <div ref={cardPanelRef} className="panel panel-narrow center-text panel-animate">
         <ConfettiBurst activeKey={confettiKey} />
         <BrandBadge label="TallyCup Staff" />
         <h1>{card.cafeName}</h1>
@@ -175,7 +207,7 @@ export default function StaffAction() {
 
         <div className={`reward-banner ${card.isFull ? 'reward-banner-ready' : ''}`}>
           <div className="staff-count">
-            {Math.min(card.stamps, card.stampsNeeded)} / {card.stampsNeeded} stamps
+            <RollingNumber value={Math.min(card.stamps, card.stampsNeeded)} /> / {card.stampsNeeded} stamps
           </div>
           <div>
             {card.isFull ? (
@@ -199,7 +231,7 @@ export default function StaffAction() {
             const isNew = justStampedIdx === idx && filled;
             const cls = [
               'stamp-circle',
-              filled ? 'stamp-filled' : '',
+              filled ? 'stamp-filled stamp-ink' : '',
               isNew
                 ? 'stamp-thump'
                 : resetAnimKey > 0
@@ -211,8 +243,15 @@ export default function StaffAction() {
               .filter(Boolean)
               .join(' ');
             return (
-              <div key={idx} className={cls} style={{ '--i': idx }}>
-                {filled ? '✓' : idx + 1}
+              <div
+                key={idx}
+                ref={(el) => {
+                  circleRefs.current[idx] = el;
+                }}
+                className={cls}
+                style={{ '--i': idx, '--stamp-rot': `${getStampTilt(idx)}deg` }}
+              >
+                {filled ? cafeInitials : idx + 1}
               </div>
             );
           })}
@@ -330,6 +369,7 @@ export default function StaffAction() {
           Max 1 stamp per card per hour. Double taps are safely ignored.
         </p>
       </div>
+      <DevToolbar onTestStamp={handleTestStamp} />
     </main>
   );
 }

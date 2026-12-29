@@ -157,25 +157,6 @@ export default function StaffAction() {
     }
   }
 
-  if (loading) {
-    return <LoadingScreen brand="TallyCup Staff" variant="card" message="Loading customer card..." />;
-  }
-
-  if (loadError || !card) {
-    return (
-      <main className="page page-center">
-        <div className="panel panel-narrow center-text">
-          <BrandBadge label="TallyCup Staff" />
-          <h1>Card not found</h1>
-          <p className="muted">{loadError || 'Invalid QR code.'}</p>
-          <Link to="/" className="btn btn-secondary btn-full">
-            Go Home
-          </Link>
-        </div>
-      </main>
-    );
-  }
-
   const handleStamperComplete = useCallback(() => {
     setStamperKey(0);
     setStamperTargetIdx(null);
@@ -198,6 +179,25 @@ export default function StaffAction() {
     setShowRedeemSwap(false);
     setResetAnimKey((k) => k + 1);
   }, []);
+
+  if (loading) {
+    return <LoadingScreen brand="TallyCup Staff" variant="card" message="Loading customer card..." />;
+  }
+
+  if (loadError || !card) {
+    return (
+      <main className="page page-center">
+        <div className="panel panel-narrow center-text">
+          <BrandBadge label="TallyCup Staff" />
+          <h1>Card not found</h1>
+          <p className="muted">{loadError || 'Invalid QR code.'}</p>
+          <Link to="/" className="btn btn-secondary btn-full">
+            Go Home
+          </Link>
+        </div>
+      </main>
+    );
+  }
 
   const circles = Array.from({ length: card.stampsNeeded }, (_, idx) => idx < card.stamps);
   const cafeInitials = getCafeInitials(card.cafeName);

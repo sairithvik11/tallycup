@@ -104,7 +104,7 @@ export default function CustomerCard() {
 
   useEffect(() => {
     if (!card || introWaveDone) return undefined;
-    const totalMs = Math.min(card.stampsNeeded, 10) * 40 + 480;
+    const totalMs = Math.min(card.stampsNeeded, 10) * 55 + 520;
     const timer = setTimeout(() => setIntroWaveDone(true), totalMs);
     return () => clearTimeout(timer);
   }, [card, introWaveDone]);
@@ -214,9 +214,11 @@ export default function CustomerCard() {
         >
           {circles.map((filled, idx) => {
             const isNew = justStampedIdx === idx && filled;
+            const isNext = !card.isFull && idx === card.stamps;
             const cls = [
               'stamp-circle',
               filled ? 'stamp-filled' : '',
+              isNext ? 'stamp-next' : '',
               isNew
                 ? 'stamp-thump'
                 : resetAnimKey > 0

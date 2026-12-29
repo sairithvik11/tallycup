@@ -668,12 +668,12 @@ h2 {
 }
 
 .stamps-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 10px;
-  justify-items: center;
   margin: 0 auto 12px;
-  max-width: 320px;
+  max-width: 300px;
 }
 
 .stamps-grid-compact {
@@ -845,9 +845,42 @@ h2 {
     0 5px 10px rgba(168, 74, 40, 0.22);
 }
 
+/* Subtle breathing ring on the next stamp circle to earn (transform + opacity only) */
+.stamp-next {
+  border-color: var(--accent);
+  color: var(--accent-dark);
+  font-weight: 800;
+}
+
+.stamp-next::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 999px;
+  border: 2px solid var(--accent);
+  opacity: 0;
+  pointer-events: none;
+  animation: tc-next-pulse 2s ease-out infinite;
+}
+
+@keyframes tc-next-pulse {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.65;
+  }
+  70% {
+    transform: scale(1.22);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.22);
+    opacity: 0;
+  }
+}
+
 .stamp-enter {
-  animation: tc-stamp-pop var(--dur-med) var(--ease-spring) both;
-  animation-delay: calc(var(--i, 0) * 40ms + 90ms);
+  animation: tc-stamp-pop 380ms var(--ease-spring) both;
+  animation-delay: calc(var(--i, 0) * 55ms + 80ms);
 }
 
 .stamp-filled.stamp-enter {
@@ -857,7 +890,7 @@ h2 {
 @keyframes tc-stamp-pop {
   from {
     opacity: 0;
-    transform: scale(0.6);
+    transform: scale(0.45);
   }
   to {
     opacity: 1;
@@ -868,7 +901,7 @@ h2 {
 @keyframes tc-stamp-pop-filled {
   from {
     opacity: 0;
-    transform: scale(0.6);
+    transform: scale(0.4);
   }
   to {
     opacity: 1;
@@ -950,34 +983,34 @@ h2 {
 .reward-banner::after {
   content: '';
   position: absolute;
-  inset: -2px;
+  inset: -3px;
   border-radius: 16px;
   pointer-events: none;
   z-index: -1;
-  opacity: 0.4;
-  box-shadow: 0 0 18px rgba(168, 74, 40, 0.24);
-  animation: tc-glow-pulse 2.8s ease-in-out infinite;
+  opacity: 0.45;
+  box-shadow: 0 0 24px rgba(168, 74, 40, 0.34);
+  animation: tc-glow-pulse 2.2s ease-in-out infinite;
 }
 
 .reward-banner-ready::after {
-  box-shadow: 0 0 22px rgba(22, 101, 52, 0.38);
-  animation: tc-glow-pulse-ready 2s ease-in-out infinite;
+  box-shadow: 0 0 28px rgba(22, 101, 52, 0.48);
+  animation: tc-glow-pulse-ready 1.8s ease-in-out infinite;
 }
 
 @keyframes tc-glow-pulse {
   0%,
   100% {
-    opacity: 0.25;
+    opacity: 0.22;
   }
   50% {
-    opacity: 0.75;
+    opacity: 0.92;
   }
 }
 
 @keyframes tc-glow-pulse-ready {
   0%,
   100% {
-    opacity: 0.35;
+    opacity: 0.3;
   }
   50% {
     opacity: 1;
@@ -1263,6 +1296,7 @@ h2 {
   }
   .stagger-list > li,
   .stamp-enter,
+  .stamp-next::after,
   .stamp-thump,
   .stamp-thump::after,
   .stamp-reset,

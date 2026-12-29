@@ -315,9 +315,9 @@ export default function Dashboard() {
                 </thead>
                 <tbody>
                   {staffActivity.map((s) => (
-                    <tr key={s.name}>
+                    <tr key={s.name || 'Staff'}>
                       <td>
-                        <strong>{s.name}</strong>
+                        <strong>{s.name || 'Staff'}</strong>
                       </td>
                       <td>{s.stampsMarked}</td>
                       <td>{s.rewardsRedeemed}</td>

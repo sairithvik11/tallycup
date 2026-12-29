@@ -72,16 +72,14 @@ router.get('/staff-activity', async (req, res, next) => {
           type: 1,
           createdAt: 1,
           staffName: {
-            $cond: [
-              {
-                $or: [
-                  { $eq: ['$staffName', null] },
-                  { $eq: ['$staffName', ''] },
-                ],
+            $let: {
+              vars: {
+                raw: { $trim: { input: { $ifNull: ['$staffName', ''] } } },
               },
-              'Staff',
-              '$staffName',
-            ],
+              in: {
+                $cond: [{ $eq: ['$$raw', ''] }, 'Staff', '$$raw'],
+              },
+            },
           },
         },
       },

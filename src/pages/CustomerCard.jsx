@@ -1,10 +1,34 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import gsap from 'gsap';
 import { apiRequest } from '../api.js';
 import { BrandBadge, LoadingScreen } from '../components/Brand.jsx';
 import { ConfettiBurst, shouldCelebrateOnce, triggerHaptic } from '../components/Effects.jsx';
+import EnvelopeIntro from '../components/EnvelopeIntro.jsx';
+import DevToolbar from '../components/DevToolbar.jsx';
 
 const POLL_INTERVAL_MS = 5000;
+
+function hasSeenEnvelope(token) {
+  try {
+    return window.localStorage.getItem(`tc_env_seen_${token}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markEnvelopeSeen(token) {
+  try {
+    window.localStorage.setItem(`tc_env_seen_${token}`, '1');
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function prefersReducedMotion() {
+  if (typeof window === 'undefined') return false;
+  return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+}
 
 function saveToken(slug, token) {
   if (!slug || !token) return;
@@ -28,7 +52,18 @@ export default function CustomerCard() {
   const [confettiKey, setConfettiKey] = useState(0);
   const prevCardRef = useRef(null);
   const inFlightRef = useRef(false);
+  const cardPanelRef = useRef(null);
   const [introWaveDone, setIntroWaveDone] = useState(false);
+  const [waveKey, setWaveKey] = useState(0);
+
+  // Scene 1: 3D Envelope Opening state
+  const [showEnvelope, setShowEnvelope] = useState(true);
+  const [envelopeMode, setEnvelopeMode] = useState(() =>
+    hasSeenEnvelope(token) ? 'short' : 'full'
+  );
+  const [envelopeKey, setEnvelopeKey] = useState(0);
+  const [cardReady, setCardReady] = useState(false);
+  const [cardSettled, setCardSettled] = useState(false);
 
   const loadCard = useCallback(
     async ({ silent = false, showRefreshing = false } = {}) => {
@@ -103,11 +138,72 @@ export default function CustomerCard() {
   }, [justStampedIdx]);
 
   useEffect(() => {
-    if (!card || introWaveDone) return undefined;
+    if (!card || !cardSettled || introWaveDone) return undefined;
     const totalMs = Math.min(card.stampsNeeded, 10) * 55 + 520;
     const timer = setTimeout(() => setIntroWaveDone(true), totalMs);
     return () => clearTimeout(timer);
-  }, [card, introWaveDone]);
+  }, [card, cardSettled, introWaveDone]);
+
+  // Grow & settle the real stamp card with a small bounce as the envelope drops away
+  useLayoutEffect(() => {
+    const el = cardPanelRef.current;
+    if (!el || !card) return undefined;
+
+    if (!cardReady) {
+      gsap.set(el, { opacity: 0, scale: 0.84, y: 24 });
+      return undefined;
+    }
+
+    if (prefersReducedMotion()) {
+      gsap.fromTo(
+        el,
+        { opacity: 0 },
+        {
+          opacity: 1,
+          duration: 0.25,
+          ease: 'power1.out',
+          onComplete: () => setCardSettled(true),
+        }
+      );
+      return undefined;
+    }
+
+    const tween = gsap.fromTo(
+      el,
+      { opacity: 0, scale: 0.84, y: 24 },
+      {
+        opacity: 1,
+        scale: 1,
+        y: 0,
+        duration: 0.5,
+        ease: 'back.out(1.7)',
+        onComplete: () => setCardSettled(true),
+      }
+    );
+    return () => tween.kill();
+  }, [cardReady, card ? card.cardToken : '']);
+
+  const handleEnvelopeReveal = useCallback(() => {
+    setCardReady(true);
+  }, []);
+
+  const handleEnvelopeComplete = useCallback(() => {
+    setShowEnvelope(false);
+    setCardReady(true);
+    setCardSettled(true);
+    setIntroWaveDone(false);
+    setWaveKey((k) => k + 1);
+    markEnvelopeSeen(token);
+  }, [token]);
+
+  const handleReplayEnvelope = useCallback(() => {
+    setCardReady(false);
+    setCardSettled(false);
+    setIntroWaveDone(false);
+    setEnvelopeMode('full');
+    setEnvelopeKey((k) => k + 1);
+    setShowEnvelope(true);
+  }, []);
 
   useEffect(() => {
     loadCard();
@@ -174,12 +270,29 @@ export default function CustomerCard() {
 
   return (
     <main className="page page-center">
+      {showEnvelope && (
+        <EnvelopeIntro
+          key={envelopeKey}
+          cafeName={card.cafeName}
+          customerName={card.name}
+          stamps={card.stamps}
+          stampsNeeded={card.stampsNeeded}
+          rewardText={card.rewardText}
+          mode={envelopeMode}
+          onCardReveal={handleEnvelopeReveal}
+          onComplete={handleEnvelopeComplete}
+        />
+      )}
       {toast && (
         <div className="stamp-toast" role="status" aria-live="polite">
           {toast}
         </div>
       )}
-      <div className="panel panel-narrow center-text panel-animate">
+      <div
+        ref={cardPanelRef}
+        className="panel panel-narrow center-text"
+        style={{ opacity: cardReady ? undefined : 0 }}
+      >
         <ConfettiBurst activeKey={confettiKey} />
         <BrandBadge />
         <h1>{card.cafeName}</h1>
@@ -208,7 +321,7 @@ export default function CustomerCard() {
         </div>
 
         <div
-          key={resetAnimKey}
+          key={`${resetAnimKey}-${waveKey}`}
           className={card.stampsNeeded <= 5 ? 'stamps-grid-compact' : 'stamps-grid'}
           aria-label={`${Math.min(card.stamps, card.stampsNeeded)} of ${card.stampsNeeded} stamps collected`}
         >
@@ -223,7 +336,7 @@ export default function CustomerCard() {
                 ? 'stamp-thump'
                 : resetAnimKey > 0
                   ? 'stamp-reset'
-                  : !introWaveDone
+                  : cardSettled && !introWaveDone
                     ? 'stamp-enter'
                     : '',
             ]
@@ -250,7 +363,7 @@ export default function CustomerCard() {
           <img
             src={card.qrDataUrl}
             alt={`Stamp QR code for ${card.name}`}
-            className="qr-image qr-enter"
+            className={`qr-image ${cardSettled ? 'qr-enter' : ''}`}
           />
           <p className="poster-cta">Show this QR code to staff to earn a stamp</p>
         </div>
@@ -274,6 +387,7 @@ export default function CustomerCard() {
           Save or bookmark this page — this phone remembers your card automatically.
         </p>
       </div>
+      <DevToolbar onReplayEnvelope={handleReplayEnvelope} />
     </main>
   );
 }
